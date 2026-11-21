@@ -18,7 +18,8 @@
                 "-o",
                 "${fileDirname}\\..\\${fileBasenameNoExtension}.exe",
                 "-lgdi32",
-                "-lole32"
+                "-lole32",
+                "-mwindows"
             ],
             "options": {
                 "cwd": "${fileDirname}"
