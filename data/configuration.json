@@ -1,0 +1,62 @@
+{
+  "circle_sides_applications": {
+    "0": {
+      "name": "circle_bottom_side",
+      "application_path": "C:\\Program Files\\WindowsApps\\Microsoft.WindowsNotepad_11.2609.11.0_x64__8wekyb3d8bbwe\\Notepad\\Notepad.exe",
+      "icon_path": "",
+      "colour": "173,216,230"
+    },
+    "1": {
+      "name": "circle_left_side",
+      "application_path": "C:\\Users\\ktgki\\AppData\\Local\\Programs\\Microsoft VS Code\\Code.exe",
+      "icon_path": "",
+      "colour": "173,216,230"
+    },
+    "2": {
+      "name": "circle_top_side",
+      "application_path": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+      "icon_path": "",
+      "colour": "173,216,230"
+    },
+    "3": {
+      "name": "circle_right_side",
+      "application_path": "C:\\Program Files\\Wireshark\\Wireshark.exe",
+      "icon_path": "",
+      "colour": "173,216,230"
+    }
+  },
+  "side_applications": {
+    "0": {
+      "name": "volume_up_button",
+      "icon_path": "C:\\Users\\ktgki\\Desktop\\scripts\\tool\\assets\\volume_up_icon.ico",
+      "colour": "173,216,230"
+    },
+    "1": {
+      "name": "volume_down_button",
+      "icon_path": "C:\\Users\\ktgki\\Desktop\\scripts\\tool\\assets\\volume_down_icon.ico",
+      "colour": "173,216,230"
+    },
+    "2": {
+      "name": "power_button",
+      "icon_path": "C:\\Users\\ktgki\\Desktop\\scripts\\tool\\assets\\power_icon.ico",
+      "colour": "251,73,45"
+    },
+    "3": {
+      "name": "keyboard_button",
+      "icon_path": "C:\\Users\\ktgki\\Desktop\\scripts\\tool\\assets\\keyboard_icon.ico",
+      "colour": "85,108,116"
+    },
+    "4": {
+      "name": "volume_off_button",
+      "icon_path": "C:\\Users\\ktgki\\Desktop\\scripts\\tool\\assets\\volume_off_icon.ico",
+      "colour": "173,216,230"
+    },
+    "5": {
+      "name": "volume_on_button",
+      "icon_path": "C:\\Users\\ktgki\\Desktop\\scripts\\tool\\assets\\volume_on_icon.ico",
+      "colour": "173,216,230"
+    }
+  },
+  "volume_change_value": 10,
+  "keep_mbuttondown_pressed": false
+}
