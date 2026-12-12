@@ -7,7 +7,7 @@
 #include <math.h>
 #include <stdio.h>
 #include "../include/volume.h"
-#include "../include/logs.h"
+#include "../../shared/include/logs.h"
 
 static char logMessage[LEN_LOG_MESSAGES] = {0};
 

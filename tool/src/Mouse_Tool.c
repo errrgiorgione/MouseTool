@@ -1,8 +1,8 @@
 #include <windows.h>
 #include "../include/mouse_hook.h"
 #include "../include/window.h"
-#include "../include/config.h"
-#include "../include/logs.h"
+#include "../../shared/include/config.h"
+#include "../../shared/include/logs.h"
 
 int main()
 {

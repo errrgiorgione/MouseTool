@@ -1,23 +1,38 @@
 #include <stdio.h>
 #include <string.h>
 #include <windows.h>
-#include "../include/config.h"
-#include "../include/parson.h"
-#include "../include/logs.h"
+#include "../../shared/include/config.h"
+#include "../../shared/include/parson.h"
+#include "../../shared/include/logs.h"
 
 #define JSON_PATH "data\\configuration.json"
 #define WARNING_ICON_PATH "assets\\warning_icon.ico"
-#define CIRCLE_OBJECTS 4
-#define SIDE_OBJECTS 6
-#define TOTAL_OBJECTS (CIRCLE_OBJECTS + SIDE_OBJECTS + 1) // 1 is the warning icon
+
+#define CIRCLE_SIDES_BUTTONS_NAME "circle_sides_applications"
+#define SIDE_BUTTONS_NAME "side_applications"
+#define APPLICATION_PATH_NAME "application_path"
+#define ICON_PATH_NAME "icon_path"
+#define COLOUR_NAME "colour"
 
 static char applications_path[4][MAX_PATH] = {0};
-static HICON loaded_icons[TOTAL_OBJECTS];         // last element must be the warning icon
-static COLORREF loaded_colors[TOTAL_OBJECTS - 1]; // no need to count the warning icon here
+static HICON loaded_icons[TOTAL_OBJECTS];                 // last element must be the warning icon
+static char loaded_icons_paths[CIRCLE_OBJECTS][MAX_PATH]; // only circle objs can have custom icons
+static COLORREF loaded_colors[TOTAL_OBJECTS - 1];         // no need to count the warning icon here
 static boolean hook_info;
 static JSON_Value *root = 0;
+static char json_path[MAX_PATH];
 static JSON_Object *root_obj = 0;
 static int volume_step = 0;
+
+static boolean isExeFile(char *buffer)
+{
+    char *dot = strrchr(buffer, '.');
+    buffer = dot;
+
+    if (!strcmp(buffer, ".exe"))
+        return TRUE;
+    return FALSE;
+}
 
 void getAbsPath(char *dest, char *output)
 {
@@ -32,7 +47,6 @@ void getAbsPath(char *dest, char *output)
 }
 int open_root()
 {
-    char json_path[MAX_PATH];
     getAbsPath(JSON_PATH, json_path);
     root = json_parse_file(json_path);
 
@@ -58,10 +72,15 @@ void close_root()
     if (root)
         json_value_free(root);
 }
+void save_file()
+{
+    json_serialize_to_file_pretty(root, json_path);
+}
 
+// read file functions
 int load_applications_path()
 {
-    JSON_Object *circle_obj = json_object_get_object(root_obj, "circle_sides_applications");
+    JSON_Object *circle_obj = json_object_get_object(root_obj, CIRCLE_SIDES_BUTTONS_NAME);
     if (!circle_obj)
     {
         writeLogToFile(errorLogMessages[2]);
@@ -97,7 +116,7 @@ int load_applications_path()
             continue;
         }
 
-        const char *path = json_object_get_string(app, "application_path");
+        const char *path = json_object_get_string(app, APPLICATION_PATH_NAME);
         if (!path)
         {
             snprintf(logBuffer, LEN_LOG_MESSAGES, "%s %d\n", warningLogMessages[4], i);
@@ -111,12 +130,10 @@ int load_applications_path()
 
     return 0;
 }
-
 char *get_application_path(int side)
 {
     return applications_path[side];
 }
-
 int load_volume_change_step()
 {
     // If this value can't be loaded, the tool will assume it to be set to 10. The tool will keep running and the user will be notified.
@@ -130,16 +147,14 @@ int load_volume_change_step()
     }
     return 0;
 }
-
 int get_volume_change_step()
 {
     return volume_step;
 }
-
 int load_icons()
 {
     // circle objects
-    JSON_Object *circle_obj = json_object_get_object(root_obj, "circle_sides_applications");
+    JSON_Object *circle_obj = json_object_get_object(root_obj, CIRCLE_SIDES_BUTTONS_NAME);
     if (!circle_obj)
     {
         writeLogToFile(errorLogMessages[2]);
@@ -170,12 +185,12 @@ int load_icons()
             continue;
         }
 
-        // nothing happens in case "icon_path" is NULL because "application_path" can still be checked to get an icon
-        const char *path = json_object_get_string(app, "icon_path");
+        // nothing happens in case ICON_PATH_NAME is NULL because APPLICATION_PATH_NAME can still be checked to get an icon
+        const char *path = json_object_get_string(app, ICON_PATH_NAME);
 
         if (!(strcmp(path, "")))
         {
-            path = json_object_get_string(app, "application_path");
+            path = json_object_get_string(app, APPLICATION_PATH_NAME);
             if (path)
                 icon = ExtractIcon(GetModuleHandle(NULL), path, 0);
         }
@@ -193,11 +208,14 @@ int load_icons()
             continue;
         }
 
+        if (isExeFile(path))
+            path = "";
+        strcpy(loaded_icons_paths[i], path);
         loaded_icons[i] = icon;
     }
 
     // side objects
-    circle_obj = json_object_get_object(root_obj, "side_applications");
+    circle_obj = json_object_get_object(root_obj, SIDE_BUTTONS_NAME);
     if (!circle_obj)
     {
         writeLogToFile(errorLogMessages[2]);
@@ -219,8 +237,8 @@ int load_icons()
             continue;
         }
 
-        // nothing happens in case "icon_path" is NULL because "application_path" can still be checked to get an icon
-        const char *path = json_object_get_string(app, "icon_path");
+        // nothing happens in case ICON_PATH_NAME is NULL because APPLICATION_PATH_NAME can still be checked to get an icon
+        const char *path = json_object_get_string(app, ICON_PATH_NAME);
 
         icon = LoadImage(GetModuleHandle(NULL), path, IMAGE_ICON, ICONS_WIDTH, ICONS_HEIGHT, LR_LOADFROMFILE);
         if (!icon)
@@ -242,16 +260,19 @@ int load_icons()
 
     return 0;
 }
-
+char *get_icon_path(int index)
+{
+    // only works from index 0 to 3 (CIRCLE_OBJECTS)
+    return loaded_icons_paths[index];
+}
 HICON get_icon(int index)
 {
     return loaded_icons[index];
 }
-
 int load_colours()
 {
     // circle objects
-    JSON_Object *circle_obj = json_object_get_object(root_obj, "circle_sides_applications");
+    JSON_Object *circle_obj = json_object_get_object(root_obj, CIRCLE_SIDES_BUTTONS_NAME);
     if (!circle_obj)
     {
         writeLogToFile(errorLogMessages[2]);
@@ -281,7 +302,7 @@ int load_colours()
             continue;
         }
 
-        const char *colour_str = json_object_get_string(app, "colour");
+        const char *colour_str = json_object_get_string(app, COLOUR_NAME);
         if (!colour_str)
         {
             snprintf(log, LEN_LOG_MESSAGES, "%s %d\n", warningLogMessages[1], i);
@@ -313,7 +334,7 @@ int load_colours()
     }
 
     // side objects
-    circle_obj = json_object_get_object(root_obj, "side_applications");
+    circle_obj = json_object_get_object(root_obj, SIDE_BUTTONS_NAME);
     if (!circle_obj)
     {
         writeLogToFile(errorLogMessages[2]);
@@ -334,7 +355,7 @@ int load_colours()
             continue;
         }
 
-        const char *colour_str = json_object_get_string(app, "colour");
+        const char *colour_str = json_object_get_string(app, COLOUR_NAME);
         if (!colour_str)
         {
             snprintf(log, LEN_LOG_MESSAGES, "%s %d\n", warningLogMessages[1], i + CIRCLE_OBJECTS);
@@ -367,12 +388,10 @@ int load_colours()
 
     return 0;
 }
-
 COLORREF get_colour(int index)
 {
     return loaded_colors[index];
 }
-
 int load_hook_info()
 {
     // If this value can't be loaded, the tool will assume it to be false. The tool will keep running and the user will be notified.
@@ -388,8 +407,46 @@ int load_hook_info()
     hook_info = (boolean)value;
     return 0;
 }
-
 boolean get_hook_info()
 {
     return hook_info;
+}
+
+// write to file functions
+// following functions are available ONLY for circle buttons
+void update_applications_path(int index, char *newValue)
+{
+    JSON_Object *obj = json_object_get_object(root_obj, CIRCLE_SIDES_BUTTONS_NAME);
+
+    char json_index[2] = {'\0'};
+    snprintf(json_index, 2, "%d", index);
+    JSON_Object *element = json_object_get_object(obj, json_index);
+
+    JSON_Status status = json_object_set_string(element, APPLICATION_PATH_NAME, newValue);
+}
+void update_icons_path(int index, char *newValue)
+{
+    JSON_Object *obj = json_object_get_object(root_obj, CIRCLE_SIDES_BUTTONS_NAME);
+
+    char json_index[2] = {'\0'};
+    snprintf(json_index, 2, "%d", index);
+    JSON_Object *element = json_object_get_object(obj, json_index);
+
+    /*
+    In case of no icon_path specified in the JSON file, the script uses the icon of the exe file specified in application_path.
+    Due to this behaviour, in form.c the icon path input is set to the exe file
+    */
+
+    JSON_Status status = json_object_set_string(element, ICON_PATH_NAME, newValue);
+}
+void update_colour(boolean workingOnCircleBtns, int index, char *newValue)
+{
+    JSON_Object *obj = json_object_get_object(root_obj, workingOnCircleBtns ? CIRCLE_SIDES_BUTTONS_NAME : SIDE_BUTTONS_NAME);
+
+    index = workingOnCircleBtns ? index : (index - CIRCLE_OBJECTS);
+    char json_index[2] = {'\0'};
+    snprintf(json_index, 2, "%d", index);
+    JSON_Object *element = json_object_get_object(obj, json_index);
+
+    JSON_Status status = json_object_set_string(element, COLOUR_NAME, newValue);
 }

@@ -1,6 +1,6 @@
 #include <stdio.h>
 #include <windows.h>
-#include "../include/config.h"
+#include "../../shared/include/config.h"
 
 /* RETURN CODES TABLE ACROSS THE ENTIRE TOOL
 

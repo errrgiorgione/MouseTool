@@ -1,9 +1,9 @@
 #include <stdio.h>
 #include <windows.h>
-#include "../include/config.h"
+#include "../../shared/include/config.h"
 #include "../include/launcher.h"
 #include "../include/volume.h"
-#include "../include/logs.h"
+#include "../../shared/include/logs.h"
 
 static void spawnChildProcess(char path[])
 {
@@ -74,9 +74,16 @@ static int getPrivileges(void)
 void callApplication(int index)
 {
     char application_name[MAX_PATH]; // constant defined in config.h, used in config.c as well
-    snprintf(application_name, MAX_PATH, "%s", get_application_path(index));
+    strcpy(application_name, get_application_path(index));
 
     spawnChildProcess(application_name);
+}
+void callEditor()
+{
+    char editor_name[] = "Editor.exe";
+    char editor_path[MAX_PATH];
+    getAbsPath(editor_name, editor_path);
+    spawnChildProcess(editor_path);
 }
 
 void openKeyboard()

@@ -1,6 +1,6 @@
 #include "../include/mouse_hook.h"
 #include "../include/window.h"
-#include "../include/config.h"
+#include "../../shared/include/config.h"
 #include <stdio.h>
 
 static boolean showing = FALSE;

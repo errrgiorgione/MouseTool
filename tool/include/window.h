@@ -2,7 +2,7 @@
 #define WINDOW_H
 #include <windows.h>
 
-int window_create(HINSTANCE inst);
+int window_create(HINSTANCE);
 void window_show();
 void window_hide();
 

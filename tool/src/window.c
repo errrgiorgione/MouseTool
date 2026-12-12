@@ -1,22 +1,18 @@
 #include <windows.h>
 #include <windowsx.h>
 #include "../include/window.h"
-#include "../include/ellipse_points.h"
+#include "../../shared/include/ellipse_points.h"
 #include "../include/launcher.h"
 #include "../include/mouse_hook.h"
 #include "../include/volume.h"
-#include "../include/config.h"
-#include "../include/logs.h"
-
-#define NUM_ELLIPSE_POINTS 100
-#define NUM_ELLIPSE_POINTS_PER_SIDE 25
-#define NUM_POLYGON_POINTS (NUM_ELLIPSE_POINTS_PER_SIDE * 2 + 1)
-#define ELLIPSE_SIDES 4
+#include "../../shared/include/config.h"
+#include "../../shared/include/logs.h"
+#include "../../shared/include/side_button.h"
 
 HWND neWindowHwnd = NULL;
-HRGN increase_volume_region = 0, lower_volume_region = 0, power_button_region = 0, keyboard_button_region = 0, mute_volume_region = 0;
-HRGN circle_top_side_region, circle_right_side_region, circle_bottom_side_region, circle_left_side_region;
-short int highlighted_side = -1; // 0 = bottom, 1 = left, 2 = top, 3 = right, 4 = increase volume button, 5 = lower volume button, 6 = power button, 7 = keyboard button, 8 = mute volume button
+HRGN increase_volume_region = 0, lower_volume_region = 0, power_button_region = 0, keyboard_button_region = 0, mute_volume_region = 0, settings_button_region = 0;
+HRGN circle_top_side_region = 0, circle_right_side_region = 0, circle_bottom_side_region = 0, circle_left_side_region = 0;
+short int highlighted_side = -1; // 0 = bottom, 1 = left, 2 = top, 3 = right, 4 = increase volume button, 5 = lower volume button, 6 = power button, 7 = keyboard button, 8/9 = mute / unmute volume button, 10 = settings button
 POINT ellipse_sides_points[ELLIPSE_SIDES][NUM_POLYGON_POINTS];
 int window_width, window_height;
 double ellipses_x_center, ellipses_y_center;
@@ -43,6 +39,11 @@ struct GDIObjectsCoordinates
     int kbx2;
     int kby1;
     int kby2;
+    int sbx1;
+    int sbx2;
+    int sby1;
+    int sby2;
+
     int wix;
     int wiy;
 };
@@ -50,88 +51,42 @@ struct GDIObjectsCoordinates GDIOC;
 HPEN hPen;
 
 void paint(HWND);
-static int calculateValueFromPercentage(int, boolean);
-
-static void createEllipseRegions()
-{
-    // calculate ellipse sizes
-    ellipses_x_center = window_width / 2;
-    ellipses_y_center = window_height / 2;
-    inner_ellipse_half_width = calculateValueFromPercentage(16, true);
-    inner_ellipse_half_height = inner_ellipse_half_width;
-    outer_ellipse_half_width = calculateValueFromPercentage(30, true);
-    outer_ellipse_half_height = outer_ellipse_half_width;
-
-    /*
-    As the ellipse is calculated using 100 points, it means 25 points rappresents a quarter of the eclipse or one side of the ellipse.
-    Normally, the ellipse starts being calculated clockwise from its rightmost point, as this creates problem the get_ellipse_points function
-    has an offset parameter which let the user decide where to start calculating (the user specifies the index of the point they need if the
-    function were to start at its rightmost point, for example the real starting point of the outer ellipse in this script was located at index 13,
-    therefore we specify that and then the code proceeds to calculate the angle and the values needed to calculate from the specified point).
-
-    As the Polygon function draws the points in the given order, the inner ellipse is calculated anticlockwise so that it can be drawn from left to right.
-
-    The bottom side's points are the first to be calculated, the function proceeds clockwisely with the other sides' points.
-    */
-    const int RECESS_VALUE = calculateValueFromPercentage(10, true);
-    int outer_ellipse_points_index = 0;
-    int inner_ellipse_points_index = 0;
-    POINT outer_ellipse_points[NUM_ELLIPSE_POINTS];
-    POINT inner_ellipse_points[NUM_ELLIPSE_POINTS];
-    get_ellipse_points(ellipses_x_center, ellipses_y_center, outer_ellipse_half_width, outer_ellipse_half_height, NUM_ELLIPSE_POINTS, outer_ellipse_points, FALSE, 13);
-    get_ellipse_points(ellipses_x_center, ellipses_y_center, inner_ellipse_half_width, inner_ellipse_half_height, NUM_ELLIPSE_POINTS, inner_ellipse_points, TRUE, 36);
-
-    int side;
-    for (side = 1; side <= ELLIPSE_SIDES; side++)
-    {
-        POINT polygon_points[NUM_POLYGON_POINTS];
-        memcpy(polygon_points, &outer_ellipse_points[outer_ellipse_points_index], NUM_ELLIPSE_POINTS_PER_SIDE * sizeof(POINT));
-        polygon_points[NUM_ELLIPSE_POINTS_PER_SIDE].x = polygon_points[NUM_ELLIPSE_POINTS_PER_SIDE - 1].x + (side <= 2 ? RECESS_VALUE : -RECESS_VALUE);
-        polygon_points[NUM_ELLIPSE_POINTS_PER_SIDE].y = inner_ellipse_points[inner_ellipse_points_index].y; // same height as the inner circle
-        memcpy(&polygon_points[NUM_ELLIPSE_POINTS_PER_SIDE + 1], &inner_ellipse_points[inner_ellipse_points_index], NUM_ELLIPSE_POINTS_PER_SIDE * sizeof(POINT));
-
-        memcpy(&ellipse_sides_points[side - 1], &polygon_points, NUM_POLYGON_POINTS * sizeof(POINT));
-
-        outer_ellipse_points_index += NUM_ELLIPSE_POINTS_PER_SIDE;
-        inner_ellipse_points_index = (NUM_ELLIPSE_POINTS - (side * NUM_ELLIPSE_POINTS_PER_SIDE));
-    }
-}
 static void calculateGDIObjsCoordinates()
 {
-    GDIOC.ivx1 = calculateValueFromPercentage(4, true);
-    GDIOC.ivx2 = calculateValueFromPercentage(14, true);
-    GDIOC.ivy1 = calculateValueFromPercentage(25, false);
-    GDIOC.ivy2 = calculateValueFromPercentage(38, false);
+    GDIOC.ivx1 = calculateValueFromPercentage(4, true, window_width, window_height);
+    GDIOC.ivx2 = calculateValueFromPercentage(14, true, window_width, window_height);
+    GDIOC.ivy1 = calculateValueFromPercentage(25, false, window_width, window_height);
+    GDIOC.ivy2 = calculateValueFromPercentage(38, false, window_width, window_height);
 
-    GDIOC.lvx1 = calculateValueFromPercentage(4, true);
-    GDIOC.lvx2 = calculateValueFromPercentage(14, true);
-    GDIOC.lvy1 = calculateValueFromPercentage(43, false);
-    GDIOC.lvy2 = calculateValueFromPercentage(56, false);
+    GDIOC.lvx1 = calculateValueFromPercentage(4, true, window_width, window_height);
+    GDIOC.lvx2 = calculateValueFromPercentage(14, true, window_width, window_height);
+    GDIOC.lvy1 = calculateValueFromPercentage(43, false, window_width, window_height);
+    GDIOC.lvy2 = calculateValueFromPercentage(56, false, window_width, window_height);
 
-    GDIOC.mvx1 = calculateValueFromPercentage(4, true);
-    GDIOC.mvx2 = calculateValueFromPercentage(14, true);
-    GDIOC.mvy1 = calculateValueFromPercentage(60, false);
-    GDIOC.mvy2 = calculateValueFromPercentage(73, false);
+    GDIOC.mvx1 = calculateValueFromPercentage(4, true, window_width, window_height);
+    GDIOC.mvx2 = calculateValueFromPercentage(14, true, window_width, window_height);
+    GDIOC.mvy1 = calculateValueFromPercentage(60, false, window_width, window_height);
+    GDIOC.mvy2 = calculateValueFromPercentage(73, false, window_width, window_height);
 
-    GDIOC.pbx1 = calculateValueFromPercentage(90, true);
-    GDIOC.pbx2 = calculateValueFromPercentage(100, true);
-    GDIOC.pby1 = calculateValueFromPercentage(25, false);
-    GDIOC.pby2 = calculateValueFromPercentage(38, false);
+    GDIOC.pbx1 = calculateValueFromPercentage(90, true, window_width, window_height);
+    GDIOC.pbx2 = calculateValueFromPercentage(100, true, window_width, window_height);
+    GDIOC.pby1 = calculateValueFromPercentage(25, false, window_width, window_height);
+    GDIOC.pby2 = calculateValueFromPercentage(38, false, window_width, window_height);
 
-    GDIOC.kbx1 = calculateValueFromPercentage(90, true);
-    GDIOC.kbx2 = calculateValueFromPercentage(100, true);
-    GDIOC.kby1 = calculateValueFromPercentage(53, false);
-    GDIOC.kby2 = calculateValueFromPercentage(66, false);
+    GDIOC.kbx1 = calculateValueFromPercentage(90, true, window_width, window_height);
+    GDIOC.kbx2 = calculateValueFromPercentage(100, true, window_width, window_height);
+    GDIOC.kby1 = calculateValueFromPercentage(43, false, window_width, window_height);
+    GDIOC.kby2 = calculateValueFromPercentage(56, false, window_width, window_height);
 
-    GDIOC.wix = calculateValueFromPercentage(6, true);
-    GDIOC.wiy = calculateValueFromPercentage(85, false);
+    GDIOC.sbx1 = calculateValueFromPercentage(90, true, window_width, window_height);
+    GDIOC.sbx2 = calculateValueFromPercentage(100, true, window_width, window_height);
+    GDIOC.sby1 = calculateValueFromPercentage(60, false, window_width, window_height);
+    GDIOC.sby2 = calculateValueFromPercentage(73, false, window_width, window_height);
+
+    GDIOC.wix = calculateValueFromPercentage(6, true, window_width, window_height);
+    GDIOC.wiy = calculateValueFromPercentage(85, false, window_width, window_height);
 }
-// Calculate offsets of GDI objects using window calculated sizes
-static int calculateValueFromPercentage(int percentage, boolean x_axis)
-{
-    int temp = x_axis ? window_width * percentage / 100 : window_height * percentage / 100;
-    return temp;
-}
+
 static bool isMuted()
 {
     bool b;
@@ -160,7 +115,7 @@ static COLORREF getMutedColour()
 static void window_layout()
 {
     const int WINDOW_WIDTH_PERCENTUAL = 28, WINDOW_HEIGHT_PERCENTUAL = 36;
-    const int BOTTOM_Y_MARGIN = calculateValueFromPercentage(14, false);
+    const int BOTTOM_Y_MARGIN = calculateValueFromPercentage(14, false, window_width, window_height);
     const int SCREEN_WIDTH = GetSystemMetrics(SM_CXSCREEN);
     const int SCREEN_HEIGHT = GetSystemMetrics(SM_CYSCREEN);
 
@@ -174,7 +129,8 @@ static void window_layout()
                  window_width, window_height,
                  SWP_NOACTIVATE);
 
-    createEllipseRegions();
+    createEllipseRegions(&ellipses_x_center, &ellipses_y_center, &inner_ellipse_half_width, &inner_ellipse_half_height, &outer_ellipse_half_width, &outer_ellipse_half_height,
+                         window_width, window_height, ellipse_sides_points, 16, 22, 30, 41, 10, 0, 0);
     calculateGDIObjsCoordinates();
 }
 
@@ -190,9 +146,8 @@ LRESULT CALLBACK windowProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         PostQuitMessage(0);
         return 0;
     case WM_DISPLAYCHANGE:
-        window_hide(); // if it's already open, hide the old one
+        window_hide(); // if it's already open, hide it
         window_layout();
-        window_show(); // re-open it
         return 0;
     case WM_MOUSEMOVE:
         // tracking the mouse to get the WM_MOUSELEAVE event, this way we can reset highlighted_side to -1 when necessary
@@ -241,6 +196,10 @@ LRESULT CALLBACK windowProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         {
             highlighted_side = 3;
         }
+        else if (PtInRegion(settings_button_region, mouseCoords.x, mouseCoords.y))
+        {
+            highlighted_side = 10;
+        }
 
         InvalidateRect(hwnd, NULL, FALSE);
         return 0;
@@ -253,41 +212,25 @@ LRESULT CALLBACK windowProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         mouseCoords.y = (LONG)GET_Y_LPARAM(lp);
 
         if (PtInRegion(increase_volume_region, mouseCoords.x, mouseCoords.y))
-        {
             changeMasterVolume(TRUE);
-        }
         else if (PtInRegion(lower_volume_region, mouseCoords.x, mouseCoords.y))
-        {
             changeMasterVolume(FALSE);
-        }
         else if (PtInRegion(power_button_region, mouseCoords.x, mouseCoords.y))
-        {
             powerButtonAction();
-        }
         else if (PtInRegion(mute_volume_region, mouseCoords.x, mouseCoords.y))
-        {
             toggleMasterVolume();
-        }
         else if (PtInRegion(keyboard_button_region, mouseCoords.x, mouseCoords.y))
-        {
             openKeyboard();
-        }
         else if (PtInRegion(circle_bottom_side_region, mouseCoords.x, mouseCoords.y))
-        {
             callApplication(0);
-        }
         else if (PtInRegion(circle_left_side_region, mouseCoords.x, mouseCoords.y))
-        {
             callApplication(1);
-        }
         else if (PtInRegion(circle_top_side_region, mouseCoords.x, mouseCoords.y))
-        {
             callApplication(2);
-        }
         else if (PtInRegion(circle_right_side_region, mouseCoords.x, mouseCoords.y))
-        {
             callApplication(3);
-        }
+        else if (PtInRegion(settings_button_region, mouseCoords.x, mouseCoords.y))
+            callEditor();
 
         window_hide();
         set_showing(FALSE);
@@ -312,7 +255,7 @@ int window_create(HINSTANCE inst)
 
     // calculate bottom center of screen and window size
     const int WINDOW_WIDTH_PERCENTUAL = 28, WINDOW_HEIGHT_PERCENTUAL = 36;
-    const int BOTTOM_Y_MARGIN = calculateValueFromPercentage(14, false);
+    const int BOTTOM_Y_MARGIN = calculateValueFromPercentage(14, false, window_width, window_height);
     const int SCREEN_WIDTH = GetSystemMetrics(SM_CXSCREEN);
     const int SCREEN_HEIGHT = GetSystemMetrics(SM_CYSCREEN);
 
@@ -338,7 +281,10 @@ int window_create(HINSTANCE inst)
     }
 
     SetLayeredWindowAttributes(neWindowHwnd, RGB(0, 0, 0), 0, LWA_COLORKEY);
-    createEllipseRegions();
+    ShowWindow(neWindowHwnd, SW_HIDE); // make sure that it always starts as hidden
+
+    createEllipseRegions(&ellipses_x_center, &ellipses_y_center, &inner_ellipse_half_width, &inner_ellipse_half_height, &outer_ellipse_half_width, &outer_ellipse_half_height,
+                         window_width, window_height, ellipse_sides_points, 16, 22, 30, 41, 10, 0, 0);
     calculateGDIObjsCoordinates();
 
     return 0;
@@ -393,9 +339,12 @@ void paint(HWND hwnd)
         SetDCBrushColor(mem_hdc, c);
 
         hPen = CreatePen(PS_SOLID, 2, BLACK_COLOUR); // GDI object's border
-        SelectObject(mem_hdc, hPen);
+        HPEN hOldPen = SelectObject(hdc, hPen);
 
         Polygon(mem_hdc, ellipse_sides_points[side - 1], NUM_POLYGON_POINTS);
+
+        SelectObject(hdc, hOldPen);
+        DeleteObject(hPen);
 
         if (!circle_sides_regions[side - 1])
             circle_sides_regions[side - 1] = CreatePolygonRgn(ellipse_sides_points[side - 1], NUM_POLYGON_POINTS, ALTERNATE);
@@ -427,78 +376,48 @@ void paint(HWND hwnd)
     // we can use any button as they're all the same size
     const int X_ICON_OFFSET = (int)((GDIOC.ivx2 - GDIOC.ivx1 - ICONS_WIDTH) / 2);
     const int Y_ICON_OFFSET = (int)((GDIOC.ivy2 - GDIOC.ivy1 - ICONS_HEIGHT) / 2);
+    HPEN hPen;
 
     // draw the increase volume button
-    const int INCREASE_VOLUME_X1 = GDIOC.ivx1, INCREASE_VOLUME_Y1 = GDIOC.ivy1, INCREASE_VOLUME_X2 = GDIOC.ivx2, INCREASE_VOLUME_Y2 = GDIOC.ivy2;
     const int INCREASE_VOLUME_BUTTON_ID = 4;
-
-    COLORREF c = (highlighted_side == INCREASE_VOLUME_BUTTON_ID) ? get_colour(INCREASE_VOLUME_BUTTON_ID) : DEFAULT_COLOUR;
-    SelectObject(mem_hdc, GetStockObject(DC_BRUSH));
-    SetDCBrushColor(mem_hdc, c);
-
-    Ellipse(mem_hdc, INCREASE_VOLUME_X1, INCREASE_VOLUME_Y1, INCREASE_VOLUME_X2, INCREASE_VOLUME_Y2);
-    if (!increase_volume_region)
-        increase_volume_region = CreateEllipticRgn(INCREASE_VOLUME_X1, INCREASE_VOLUME_Y1, INCREASE_VOLUME_X2, INCREASE_VOLUME_Y2);
-
-    DrawIcon(mem_hdc, INCREASE_VOLUME_X1 + X_ICON_OFFSET, INCREASE_VOLUME_Y1 + Y_ICON_OFFSET, get_icon(INCREASE_VOLUME_BUTTON_ID));
+    drawSideButton(GDIOC.ivx1, GDIOC.ivy1, GDIOC.ivx2, GDIOC.ivy2, X_ICON_OFFSET, Y_ICON_OFFSET,
+                   (highlighted_side == INCREASE_VOLUME_BUTTON_ID), (increase_volume_region != NULL), mem_hdc, DEFAULT_COLOUR, get_colour(INCREASE_VOLUME_BUTTON_ID),
+                   CLR_INVALID, get_icon(INCREASE_VOLUME_BUTTON_ID), &increase_volume_region);
 
     // draw the lower volume button
-    const int LOWER_VOLUME_X1 = GDIOC.lvx1, LOWER_VOLUME_Y1 = GDIOC.lvy1, LOWER_VOLUME_X2 = GDIOC.lvx2, LOWER_VOLUME_Y2 = GDIOC.lvy2;
     const int LOWER_VOLUME_BUTTON_ID = 5;
-
-    c = (highlighted_side == LOWER_VOLUME_BUTTON_ID) ? get_colour(LOWER_VOLUME_BUTTON_ID) : DEFAULT_COLOUR;
-    SelectObject(mem_hdc, GetStockObject(DC_BRUSH));
-    SetDCBrushColor(mem_hdc, c);
-
-    Ellipse(mem_hdc, LOWER_VOLUME_X1, LOWER_VOLUME_Y1, LOWER_VOLUME_X2, LOWER_VOLUME_Y2);
-    if (!lower_volume_region)
-        lower_volume_region = CreateEllipticRgn(LOWER_VOLUME_X1, LOWER_VOLUME_Y1, LOWER_VOLUME_X2, LOWER_VOLUME_Y2);
-    DrawIcon(mem_hdc, LOWER_VOLUME_X1 + X_ICON_OFFSET, LOWER_VOLUME_Y1 + Y_ICON_OFFSET, get_icon(LOWER_VOLUME_BUTTON_ID));
-
-    // draw the mute volume button
-    const int MUTE_VOLUME_X1 = GDIOC.mvx1, MUTE_VOLUME_Y1 = GDIOC.mvy1, MUTE_VOLUME_X2 = GDIOC.mvx2, MUTE_VOLUME_Y2 = GDIOC.mvy2;
-    const int MUTE_VOLUME_BUTTON_ID = 8;
-
-    c = (highlighted_side == MUTE_VOLUME_BUTTON_ID) ? getMutedColour() : DEFAULT_COLOUR;
-    SelectObject(mem_hdc, GetStockObject(DC_BRUSH));
-    SetDCBrushColor(mem_hdc, c);
-
-    Ellipse(mem_hdc, MUTE_VOLUME_X1, MUTE_VOLUME_Y1, MUTE_VOLUME_X2, MUTE_VOLUME_Y2);
-    if (!mute_volume_region)
-        mute_volume_region = CreateEllipticRgn(MUTE_VOLUME_X1, MUTE_VOLUME_Y1, MUTE_VOLUME_X2, MUTE_VOLUME_Y2);
-    HANDLE mute_icon = getMutedIcon();
-    DrawIcon(mem_hdc, MUTE_VOLUME_X1 + X_ICON_OFFSET, MUTE_VOLUME_Y1 + Y_ICON_OFFSET, mute_icon);
+    drawSideButton(GDIOC.lvx1, GDIOC.lvy1, GDIOC.lvx2, GDIOC.lvy2, X_ICON_OFFSET, Y_ICON_OFFSET,
+                   (highlighted_side == LOWER_VOLUME_BUTTON_ID), (lower_volume_region != NULL), mem_hdc, DEFAULT_COLOUR, get_colour(LOWER_VOLUME_BUTTON_ID),
+                   CLR_INVALID, get_icon(LOWER_VOLUME_BUTTON_ID), &lower_volume_region);
 
     // draw the power button
-    const int POWER_BUTTON_X1 = GDIOC.pbx1, POWER_BUTTON_Y1 = GDIOC.pby1, POWER_BUTTON_X2 = GDIOC.pbx2, POWER_BUTTON_Y2 = GDIOC.pby2;
     const int POWER_BUTTON_ID = 6;
-
-    c = (highlighted_side == POWER_BUTTON_ID) ? get_colour(POWER_BUTTON_ID) : DEFAULT_COLOUR;
-    SelectObject(mem_hdc, GetStockObject(DC_BRUSH));
-    SetDCBrushColor(mem_hdc, c);
-
-    Ellipse(mem_hdc, POWER_BUTTON_X1, POWER_BUTTON_Y1, POWER_BUTTON_X2, POWER_BUTTON_Y2);
-    if (!power_button_region)
-        power_button_region = CreateEllipticRgn(POWER_BUTTON_X1, POWER_BUTTON_Y1, POWER_BUTTON_X2, POWER_BUTTON_Y2);
-    DrawIcon(mem_hdc, POWER_BUTTON_X1 + X_ICON_OFFSET, POWER_BUTTON_Y1 + Y_ICON_OFFSET, get_icon(POWER_BUTTON_ID));
+    drawSideButton(GDIOC.pbx1, GDIOC.pby1, GDIOC.pbx2, GDIOC.pby2, X_ICON_OFFSET, Y_ICON_OFFSET,
+                   (highlighted_side == POWER_BUTTON_ID), (power_button_region != NULL), mem_hdc, DEFAULT_COLOUR, get_colour(POWER_BUTTON_ID),
+                   CLR_INVALID, get_icon(POWER_BUTTON_ID), &power_button_region);
 
     // draw the keyboard button
-    const int KEYBOARD_BUTTON_X1 = GDIOC.kbx1, KEYBOARD_BUTTON_Y1 = GDIOC.kby1, KEYBOARD_BUTTON_X2 = GDIOC.kbx2, KEYBOARD_BUTTON_Y2 = GDIOC.kby2;
     const int KEYBOARD_BUTTON_ID = 7;
+    drawSideButton(GDIOC.kbx1, GDIOC.kby1, GDIOC.kbx2, GDIOC.kby2, X_ICON_OFFSET, Y_ICON_OFFSET,
+                   (highlighted_side == KEYBOARD_BUTTON_ID), (keyboard_button_region != NULL), mem_hdc, DEFAULT_COLOUR, get_colour(KEYBOARD_BUTTON_ID),
+                   CLR_INVALID, get_icon(KEYBOARD_BUTTON_ID), &keyboard_button_region);
 
-    c = (highlighted_side == KEYBOARD_BUTTON_ID) ? get_colour(KEYBOARD_BUTTON_ID) : DEFAULT_COLOUR;
-    SelectObject(mem_hdc, GetStockObject(DC_BRUSH));
-    SetDCBrushColor(mem_hdc, c);
+    // draw the mute volume button
+    const int MUTE_VOLUME_BUTTON_ID = 8; // ID 9 is also occupied by the other icon and colour of this button (volume muted / unmuted)
+    drawSideButton(GDIOC.mvx1, GDIOC.mvy1, GDIOC.mvx2, GDIOC.mvy2, X_ICON_OFFSET, Y_ICON_OFFSET,
+                   (highlighted_side == MUTE_VOLUME_BUTTON_ID), (mute_volume_region != NULL), mem_hdc, DEFAULT_COLOUR, getMutedColour(),
+                   CLR_INVALID, getMutedIcon(), &mute_volume_region);
 
-    Ellipse(mem_hdc, KEYBOARD_BUTTON_X1, KEYBOARD_BUTTON_Y1, KEYBOARD_BUTTON_X2, KEYBOARD_BUTTON_Y2);
-    if (!keyboard_button_region)
-        keyboard_button_region = CreateEllipticRgn(KEYBOARD_BUTTON_X1, KEYBOARD_BUTTON_Y1, KEYBOARD_BUTTON_X2, KEYBOARD_BUTTON_Y2);
-    DrawIcon(mem_hdc, KEYBOARD_BUTTON_X1 + X_ICON_OFFSET, KEYBOARD_BUTTON_Y1 + Y_ICON_OFFSET, get_icon(KEYBOARD_BUTTON_ID));
+    // draw the settings button
+    const int SETTINGS_BUTTON_ID = 10;
+    drawSideButton(GDIOC.sbx1, GDIOC.sby1, GDIOC.sbx2, GDIOC.sby2, X_ICON_OFFSET, Y_ICON_OFFSET,
+                   (highlighted_side == SETTINGS_BUTTON_ID), (settings_button_region != NULL), mem_hdc, DEFAULT_COLOUR, get_colour(SETTINGS_BUTTON_ID),
+                   CLR_INVALID, get_icon(SETTINGS_BUTTON_ID), &settings_button_region);
 
     // warning icon
     if (getWarningFlag())
     {
-        const int WARNING_ICON_ID = 10;
+        const int WARNING_ICON_ID = TOTAL_OBJECTS - 1;
         DrawIcon(mem_hdc, GDIOC.wix, GDIOC.wiy, get_icon(WARNING_ICON_ID));
     }
 
