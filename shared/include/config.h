@@ -25,8 +25,11 @@ int load_hook_info(void);
 boolean get_hook_info(void);
 void getAbsPath(char *, char *);
 
+int loadAllFieldsConfiguration(void);
+
 void update_applications_path(int, char *);
 void update_icons_path(int, char *);
 void update_colour(boolean, int, char *);
+void update_general_options(int, boolean);
 
 #endif

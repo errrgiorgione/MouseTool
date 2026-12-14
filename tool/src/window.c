@@ -132,6 +132,9 @@ static void window_layout()
     createEllipseRegions(&ellipses_x_center, &ellipses_y_center, &inner_ellipse_half_width, &inner_ellipse_half_height, &outer_ellipse_half_width, &outer_ellipse_half_height,
                          window_width, window_height, ellipse_sides_points, 16, 22, 30, 41, 10, 0, 0);
     calculateGDIObjsCoordinates();
+
+    circle_top_side_region = circle_right_side_region = circle_bottom_side_region = circle_left_side_region = 0;
+    increase_volume_region = lower_volume_region = power_button_region = keyboard_button_region = mute_volume_region = settings_button_region = 0;
 }
 
 LRESULT CALLBACK windowProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)

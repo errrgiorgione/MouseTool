@@ -4,7 +4,7 @@
 
 #include "../../shared/include/config.h"
 
-void overwriteChanges(boolean, boolean);
+void overwriteChanges(boolean *);
 
 typedef struct
 {

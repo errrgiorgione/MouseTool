@@ -54,17 +54,17 @@ int calculateValueFromPercentage(int percentage, BOOLEAN x_axis, int window_widt
  * @param outer_ellipse_half_width_percentage   Percentage of the semi-major axis (half-width) of the outer ellipse compared to the width of the window it is drawn in
  * @param outer_ellipse_half_height_percentage  Percentage of the semi-minor axis (half-height) of the outer ellipse compared to the height of the window it is drawn in
  * @param recess_value_percentage               Percentage of the distance between the last point of the outer ellipse and the first point of the inner ellipse (called recess value) compared to the width of the window it is drawn in
- * @param center_x_offset                       Offset of the ellipse's center point on the x-axis compared to the center of the window it is drawn in
- * @param center_y_offset                       Offset of the ellipse's center point on the y-axis compared to the center of the window it is drawn in
+ * @param center_x_offset_percentage            Offset of the ellipse's center point on the x-axis compared to the center of the window it is drawn in
+ * @param center_y_offset_percentage            Offset of the ellipse's center point on the y-axis compared to the center of the window it is drawn in
  */
 void createEllipseRegions(double *ellipses_x_center, double *ellipses_y_center, double *inner_ellipse_half_width, double *inner_ellipse_half_height,
                           double *outer_ellipse_half_width, double *outer_ellipse_half_height, int window_width, int window_height, POINT ellipse_sides_points[ELLIPSE_SIDES][NUM_POLYGON_POINTS],
                           int inner_ellipse_half_width_percentage, int inner_ellipse_half_height_percentage, int outer_ellipse_half_width_percentage, int outer_ellipse_half_height_percentage,
-                          int recess_value_percentage, int center_x_offset, int center_y_offset)
+                          int recess_value_percentage, int center_x_offset_percentage, int center_y_offset_percentage)
 {
     // calculate ellipse sizes
-    *ellipses_x_center = window_width / 2 + center_x_offset;
-    *ellipses_y_center = window_height / 2 + center_y_offset;
+    *ellipses_x_center = window_width / 2 + calculateValueFromPercentage(center_x_offset_percentage, TRUE, window_width, window_height);
+    *ellipses_y_center = window_height / 2 + calculateValueFromPercentage(center_y_offset_percentage, FALSE, window_width, window_height);
     *inner_ellipse_half_width = calculateValueFromPercentage(inner_ellipse_half_width_percentage, TRUE, window_width, window_height);
     *inner_ellipse_half_height = calculateValueFromPercentage(inner_ellipse_half_height_percentage, FALSE, window_width, window_height);
     *outer_ellipse_half_width = calculateValueFromPercentage(outer_ellipse_half_width_percentage, TRUE, window_width, window_height);

@@ -18,23 +18,21 @@
 #define VOLUME_STEP_TEXT_INPUT_ID 14
 #define VOLUME_STEP_UP_DOWN_ID 31
 #define SAVE_CHANGES_BUTTON_ID 24
-#define RESET_CHANGES_BUTTON_ID 25
+#define KEEP_WHEEL_PRESSED_CHECKBOX_ID 31
 
-#define LABELS_WIDTH 200
-#define ELEMENTS_HEIGHT 25
-#define TEXT_INPUTS_WIDTH 800
-#define ELEMENTS_Y_GAP 40
-#define ELEMENTS_START_Y_COORD 60
-#define ELEMENTS_X_GAP 30
-
-int window_width, window_height;
+#define WINDOW_WIDTH_PERCENTUAL 59
+#define WINDOW_HEIGHT_PERCENTUAL 35
 
 HWND editorWindow = NULL;
 HWND applicationPathTextInput = NULL, iconPathTextInput = NULL, colourTextInput = NULL;
 HWND applicationPathLabel = NULL, iconPathLabel = NULL, colourLabel = NULL, mainLabelOnTop = NULL;
 HWND applicationPathButton = NULL, iconPathButton = NULL, colourButton = NULL;
-
 HWND volumeStepLabel = NULL, volumeStepTextInput = NULL, volumeStepUpDown = NULL;
+HWND saveButton = NULL, keep_mouse_wheel_pressed_checkbox = NULL;
+
+int window_width, window_height;
+int labels_width, text_inputs_width, buttonsWidth, elements_height, elements_y_gap, elements_start_y_coord, elements_x_gap;
+int mainLabelYCoord, pixelsTakenOnXAxis, yCoord, labelXCoord, textInputXCoord, buttonXCoord, saveButtonXCoord, resetButtonXCoord, saveButtonYCoord, resetButtonYCoord;
 
 POINT ellipse_sides_points[ELLIPSE_SIDES][NUM_POLYGON_POINTS];
 double ellipses_x_center, ellipses_y_center;
@@ -45,34 +43,18 @@ HRGN increase_volume_region = 0, lower_volume_region = 0, power_button_region = 
 short int highlighted_side = 0; // 0 = bottom, 1 = left, 2 = top, 3 = right, 4 = increase volume button, 5 = lower volume button, 6 = power button, 7 = keyboard button, 8/9 = mute / unmute volume button, 10 = settings button
 char buttons_names[TOTAL_OBJECTS - 1][MAIN_LABEL_LEN] = {"Bottom shortcut", "Left shortcut", "Top shortcut", "Right shortcut", "Increase volume button", "Lower volume button", "Power button", "Keyboard button", "Toggle mute button"};
 
-boolean workingOnCircleBtns = TRUE, hasSomethingChanged = FALSE;
+boolean workingOnCircleBtns = TRUE, hasSomethingChanged = FALSE, loadedHookInfoValue = FALSE; // loadedHookInfoValue needs to be assigned with load_hook_info() in window_create()
 
 void paint(HWND);
+static void calculateWindowLayout(void);
+static void relocateLayout(void);
 
 static void formatColourStr(char *buffer, COLORREF colour)
 {
     snprintf(buffer, RGB_STR_SIZE, "RGB(%i, %i, %i)", GetRValue(colour), GetGValue(colour), GetBValue(colour));
 }
-static void formatColourStrForFile(char *buffer)
-{
-    // on the JSON file the colour string must be saved this way: RRR,GGG,BBB
-    int read_idx = 0;
-    int write_idx = 0;
 
-    while (buffer[read_idx] != '\0')
-    {
-        char c = buffer[read_idx];
-        if (isdigit((unsigned char)c) || c == ',')
-        {
-            buffer[write_idx] = c;
-            write_idx++;
-        }
-        read_idx++;
-    }
-    buffer[write_idx] = '\0';
-}
-
-static void keepChanges(char *actualApplicationPath, char *actualIconPath, char *actualColourText, int actualVolumeStepNum)
+static void keepChanges(char *actualApplicationPath, char *actualIconPath, char *actualColourText, int actualVolumeStepNum, boolean hasHookInfoChanged)
 {
     /*
     Regardless of what field was changed, now the modified field in the SlotBtns structure is set to true which means at the next reload of the same side
@@ -94,13 +76,22 @@ static void keepChanges(char *actualApplicationPath, char *actualIconPath, char 
         newGeneralConfig.volume_change_step_value = actualVolumeStepNum;
     }
 
+    if (hasHookInfoChanged) // regardless of what the highlighted side is
+    {
+        newGeneralConfig.modified = TRUE;
+        boolean newValue = !loadedHookInfoValue;
+        newGeneralConfig.keep_mbuttondown_pressed = newValue;
+        loadedHookInfoValue = newValue;
+    }
+
     hasSomethingChanged = TRUE; // this counts if anything for any btn has been modified
     btnNewConfig[highlighted_side].modified = TRUE;
 
-    char temp[RGB_STR_SIZE] = {0};
-    strcpy(temp, actualColourText);
-    formatColourStrForFile(temp);
-    snprintf(btnNewConfig[highlighted_side].colour, MAX_PATH, "%s", temp); // this is the only common field in all btns
+    // if the user modified the volume step value or the hook info, do not flag the button itself as modified and therefore do not color its border as these are general config options
+    if (!(actualVolumeStepNum > 0 || hasHookInfoChanged))
+        btnNewConfig[highlighted_side].modified = TRUE;
+
+    snprintf(btnNewConfig[highlighted_side].colour, MAX_PATH, "%s", actualColourText); // this is the only common field in all btns
 }
 static void checkForChanges()
 {
@@ -118,7 +109,9 @@ static void checkForChanges()
         actualVolumeStepNum = atoi(actualVolumeStepStr);
     }
 
-    GetWindowText(colourTextInput, actualColourText, RGB_STR_SIZE); // this is the only common field in all btns
+    GetWindowText(colourTextInput, actualColourText, RGB_STR_SIZE);                                                   // this is the only common field in all btns
+    boolean actual_keep_mouse_wheel_pressed_value = IsDlgButtonChecked(editorWindow, KEEP_WHEEL_PRESSED_CHECKBOX_ID); // this option does not depend on any btn so it always gets checked
+    boolean hasHookInfoChanged = actual_keep_mouse_wheel_pressed_value != loadedHookInfoValue ? TRUE : FALSE;
 
     char savedColour[RGB_STR_SIZE]; // the colour str saved in the JSON file
     formatColourStr(savedColour, get_colour(highlighted_side));
@@ -126,25 +119,18 @@ static void checkForChanges()
     if (strcmp(actualApplicationPath, get_application_path(highlighted_side)) ||
         strcmp(actualIconPath, get_icon_path(highlighted_side)) ||
         strcmp(actualColourText, savedColour) ||
-        (actualVolumeStepNum != get_volume_change_step() && actualVolumeStepNum > 0))
-        keepChanges(actualApplicationPath, actualIconPath, actualColourText, actualVolumeStepNum);
+        (actualVolumeStepNum != get_volume_change_step() && actualVolumeStepNum > 0) ||
+        hasHookInfoChanged)
+        keepChanges(actualApplicationPath, actualIconPath, actualColourText, actualVolumeStepNum, hasHookInfoChanged);
 }
 
 static void createFields()
 {
-    // coordinates and sizes
-    int buttonWidth = 100;
-    int pixelsTakenOnXAxis = LABELS_WIDTH + TEXT_INPUTS_WIDTH + buttonWidth + ELEMENTS_X_GAP * 2; // the width required to hold all the elements on a single row
-    int yCoord = ELEMENTS_START_Y_COORD;
-    int labelXCoord = (window_width - pixelsTakenOnXAxis) / 2; // allows the elements to be centered horizontally
-    int textInputXCoord = labelXCoord + LABELS_WIDTH + ELEMENTS_X_GAP;
-    int buttonXCoord = textInputXCoord + TEXT_INPUTS_WIDTH + ELEMENTS_X_GAP;
-
     // main label
     mainLabelOnTop = CreateWindowEx(
         0, "STATIC", buttons_names[highlighted_side],
         WS_CHILD | WS_VISIBLE,
-        (window_width - LABELS_WIDTH) / 2, 20, LABELS_WIDTH, ELEMENTS_HEIGHT,
+        (window_width - labels_width) / 2, mainLabelYCoord, labels_width, elements_height,
         editorWindow, NULL,
         GetModuleHandle(NULL), NULL);
 
@@ -152,7 +138,7 @@ static void createFields()
     applicationPathLabel = CreateWindowEx(
         0, "STATIC", "Application path:",
         WS_CHILD | WS_VISIBLE,
-        labelXCoord, yCoord, LABELS_WIDTH, ELEMENTS_HEIGHT,
+        labelXCoord, yCoord, labels_width, elements_height,
         editorWindow, NULL,
         GetModuleHandle(NULL), NULL);
     applicationPathTextInput = CreateWindowEx(
@@ -161,7 +147,7 @@ static void createFields()
         get_application_path(highlighted_side),
         WS_CHILD | WS_VISIBLE | WS_BORDER,
         textInputXCoord, yCoord,
-        TEXT_INPUTS_WIDTH, ELEMENTS_HEIGHT,
+        text_inputs_width, elements_height,
         editorWindow,
         (HMENU)APPLICATION_PATH_TEXT_INPUT_ID,
         GetModuleHandle(NULL),
@@ -172,18 +158,18 @@ static void createFields()
         "...",
         WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
         buttonXCoord, yCoord,
-        buttonWidth, ELEMENTS_HEIGHT,
+        buttonsWidth, elements_height,
         editorWindow,
         (HMENU)APPLICATION_PATH_BUTTON_ID,
         GetModuleHandle(NULL),
         NULL);
-    yCoord += ELEMENTS_Y_GAP;
+    yCoord += elements_y_gap;
 
     // Icon path input
     iconPathLabel = CreateWindowEx(
         0, "STATIC", "Icon path:",
         WS_CHILD | WS_VISIBLE,
-        labelXCoord, yCoord, LABELS_WIDTH, ELEMENTS_HEIGHT,
+        labelXCoord, yCoord, labels_width, elements_height,
         editorWindow, NULL,
         GetModuleHandle(NULL), NULL);
     iconPathTextInput = CreateWindowEx(
@@ -192,7 +178,7 @@ static void createFields()
         get_icon_path(highlighted_side),
         WS_CHILD | WS_VISIBLE | WS_BORDER,
         textInputXCoord, yCoord,
-        TEXT_INPUTS_WIDTH, ELEMENTS_HEIGHT,
+        text_inputs_width, elements_height,
         editorWindow,
         (HMENU)ICON_PATH_TEXT_INPUT_ID,
         GetModuleHandle(NULL),
@@ -203,12 +189,12 @@ static void createFields()
         "...",
         WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
         buttonXCoord, yCoord,
-        buttonWidth, ELEMENTS_HEIGHT,
+        buttonsWidth, elements_height,
         editorWindow,
         (HMENU)ICON_PATH_BUTTON_ID,
         GetModuleHandle(NULL),
         NULL);
-    yCoord += ELEMENTS_Y_GAP;
+    yCoord += elements_y_gap;
 
     // Colour input
     char colour_buffer[RGB_STR_SIZE];
@@ -216,7 +202,7 @@ static void createFields()
     colourLabel = CreateWindowEx(
         0, "STATIC", "Hover background color:",
         WS_CHILD | WS_VISIBLE,
-        labelXCoord, yCoord, LABELS_WIDTH, ELEMENTS_HEIGHT,
+        labelXCoord, yCoord, labels_width, elements_height,
         editorWindow, NULL,
         GetModuleHandle(NULL), NULL);
     colourTextInput = CreateWindowEx(
@@ -225,7 +211,7 @@ static void createFields()
         colour_buffer,
         WS_CHILD | WS_VISIBLE | WS_BORDER,
         textInputXCoord, yCoord,
-        TEXT_INPUTS_WIDTH, ELEMENTS_HEIGHT,
+        text_inputs_width, elements_height,
         editorWindow,
         (HMENU)COLOUR_TEXT_INPUT_ID,
         GetModuleHandle(NULL),
@@ -236,33 +222,38 @@ static void createFields()
         "...",
         WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
         buttonXCoord, yCoord,
-        buttonWidth, ELEMENTS_HEIGHT,
+        buttonsWidth, elements_height,
         editorWindow,
         (HMENU)COLOUR_BUTTON_ID,
         GetModuleHandle(NULL),
         NULL);
+    yCoord += elements_y_gap;
 
-    // Save and Reset buttons
-    CreateWindowEx(
+    // Keep mouse wheel pressed button
+    keep_mouse_wheel_pressed_checkbox = CreateWindowEx(
+        0,
+        "BUTTON",
+        "Keep mouse wheel down",
+        WS_CHILD | WS_VISIBLE | BS_CHECKBOX,
+        labelXCoord, yCoord,
+        labels_width, elements_height,
+        editorWindow,
+        (HMENU)KEEP_WHEEL_PRESSED_CHECKBOX_ID,
+        GetModuleHandle(NULL),
+        NULL);
+    if (loadedHookInfoValue)
+        CheckDlgButton(editorWindow, KEEP_WHEEL_PRESSED_CHECKBOX_ID, BST_CHECKED);
+
+    // Save buttons
+    saveButton = CreateWindowEx(
         0,
         "BUTTON",
         "Save changes",
         WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
-        1200, 240,
-        buttonWidth, ELEMENTS_HEIGHT,
+        saveButtonXCoord, saveButtonYCoord,
+        buttonsWidth, elements_height,
         editorWindow,
         (HMENU)SAVE_CHANGES_BUTTON_ID,
-        GetModuleHandle(NULL),
-        NULL);
-    CreateWindowEx(
-        0,
-        "BUTTON",
-        "Reset changes",
-        WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
-        1200, 300,
-        buttonWidth, ELEMENTS_HEIGHT,
-        editorWindow,
-        (HMENU)RESET_CHANGES_BUTTON_ID,
         GetModuleHandle(NULL),
         NULL);
 }
@@ -282,7 +273,7 @@ static void moveColorPickerFields(boolean isVerticallyCentered)
     GetWindowRect(colourLabel, &r);
     MapWindowPoints(HWND_DESKTOP, editorWindow, (POINT *)&r, 2);
 
-    int yCoord = isVerticallyCentered ? ELEMENTS_START_Y_COORD + ELEMENTS_Y_GAP : ELEMENTS_START_Y_COORD + (ELEMENTS_Y_GAP * 2);
+    int yCoord = isVerticallyCentered ? elements_start_y_coord + elements_y_gap : elements_start_y_coord + (elements_y_gap * 2);
 
     SetWindowPos(
         colourLabel,
@@ -295,7 +286,7 @@ static void moveColorPickerFields(boolean isVerticallyCentered)
     SetWindowPos(
         colourTextInput,
         NULL, // SWP_NOZORDER
-        r.left + LABELS_WIDTH + ELEMENTS_X_GAP,
+        r.left + labels_width + elements_x_gap,
         yCoord,
         0, // width (SWP_NOSIZE)
         0, // height (SWP_NOSIZE)
@@ -303,7 +294,7 @@ static void moveColorPickerFields(boolean isVerticallyCentered)
     SetWindowPos(
         colourButton,
         NULL, // SWP_NOZORDER
-        r.left + LABELS_WIDTH + TEXT_INPUTS_WIDTH + ELEMENTS_X_GAP * 2,
+        r.left + labels_width + text_inputs_width + elements_x_gap * 2,
         yCoord,
         0, // width (SWP_NOSIZE)
         0, // height (SWP_NOSIZE)
@@ -345,18 +336,13 @@ static void createSideBtnsFields()
 
     if (highlighted_side == 4 || highlighted_side == 5) // increase and decrease buttons
     {
-        // coordinates and sizes
-        int buttonWidth = 100;
-        int pixelsTakenOnXAxis = LABELS_WIDTH + TEXT_INPUTS_WIDTH + buttonWidth + ELEMENTS_X_GAP * 2; // the width required to hold all the elements on a single row
-        int yCoord = ELEMENTS_START_Y_COORD;
-        int labelXCoord = (window_width - pixelsTakenOnXAxis) / 2; // allows the elements to be centered horizontally
-        int textInputXCoord = labelXCoord + LABELS_WIDTH + ELEMENTS_X_GAP;
+        yCoord = elements_start_y_coord;
 
         if (!volumeStepLabel)
             volumeStepLabel = CreateWindowEx(
                 0, "STATIC", "Volume step value",
                 WS_CHILD | WS_VISIBLE,
-                labelXCoord, yCoord, LABELS_WIDTH, ELEMENTS_HEIGHT,
+                labelXCoord, yCoord, labels_width, elements_height,
                 editorWindow, NULL,
                 GetModuleHandle(NULL), NULL);
         else
@@ -369,7 +355,7 @@ static void createSideBtnsFields()
                 "empty",
                 WS_CHILD | WS_VISIBLE | WS_BORDER,
                 textInputXCoord, yCoord,
-                TEXT_INPUTS_WIDTH, ELEMENTS_HEIGHT,
+                text_inputs_width, elements_height,
                 editorWindow,
                 (HMENU)VOLUME_STEP_TEXT_INPUT_ID,
                 GetModuleHandle(NULL),
@@ -407,6 +393,12 @@ LRESULT CALLBACK windowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lp)
 
     case WM_PAINT:
         paint(hwnd);
+        return 0;
+
+    case WM_DISPLAYCHANGE:
+        calculateWindowLayout();
+        relocateLayout();
+        InvalidateRect(hwnd, NULL, TRUE);
         return 0;
 
     case WM_LBUTTONDOWN:
@@ -500,13 +492,17 @@ LRESULT CALLBACK windowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lp)
                 break;
 
             case SAVE_CHANGES_BUTTON_ID:
-                printf("salvato\n");
+                printf("inizio salvataggio\n");
                 checkForChanges();
-                overwriteChanges(workingOnCircleBtns, hasSomethingChanged);
+                overwriteChanges(&hasSomethingChanged);
                 break;
 
-            case RESET_CHANGES_BUTTON_ID:
-                printf("resettato\n");
+            case KEEP_WHEEL_PRESSED_CHECKBOX_ID:
+                boolean isChecked = IsDlgButtonChecked(hwnd, KEEP_WHEEL_PRESSED_CHECKBOX_ID);
+                if (isChecked)
+                    CheckDlgButton(hwnd, KEEP_WHEEL_PRESSED_CHECKBOX_ID, BST_UNCHECKED);
+                else
+                    CheckDlgButton(hwnd, KEEP_WHEEL_PRESSED_CHECKBOX_ID, BST_CHECKED);
                 break;
             }
             InvalidateRect(hwnd, NULL, FALSE);
@@ -517,22 +513,88 @@ LRESULT CALLBACK windowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lp)
     return DefWindowProc(hwnd, msg, wParam, lp);
 }
 
+static void calculateWindowLayout()
+{
+    const int SCREEN_WIDTH = GetSystemMetrics(SM_CXSCREEN);
+    const int SCREEN_HEIGHT = GetSystemMetrics(SM_CYSCREEN);
+    window_width = SCREEN_WIDTH * WINDOW_WIDTH_PERCENTUAL / 100;
+    window_height = SCREEN_HEIGHT * WINDOW_HEIGHT_PERCENTUAL / 100;
+
+    SetWindowPos(editorWindow,
+                 NULL, // SWP_NOZORDER
+                 0, 0, // SWP_NOMOVE
+                 window_width, window_height,
+                 SWP_NOMOVE | SWP_NOZORDER);
+
+    createEllipseRegions(&ellipses_x_center, &ellipses_y_center, &inner_ellipse_half_width, &inner_ellipse_half_height, &outer_ellipse_half_width, &outer_ellipse_half_height,
+                         window_width, window_height, ellipse_sides_points, 4, 12, 7, 22, 2, 0, 18);
+
+    labels_width = calculateValueFromPercentage(13, TRUE, window_width, window_height);
+    text_inputs_width = calculateValueFromPercentage(53, TRUE, window_width, window_height);
+    buttonsWidth = calculateValueFromPercentage(7, TRUE, window_width, window_height);
+    elements_height = calculateValueFromPercentage(5, FALSE, window_width, window_height);
+    elements_y_gap = calculateValueFromPercentage(8, FALSE, window_width, window_height);
+    elements_start_y_coord = calculateValueFromPercentage(12, FALSE, window_width, window_height);
+    elements_x_gap = calculateValueFromPercentage(2, TRUE, window_width, window_height);
+
+    mainLabelYCoord = calculateValueFromPercentage(4, FALSE, window_width, window_height);
+    pixelsTakenOnXAxis = labels_width + text_inputs_width + buttonsWidth + elements_x_gap * 2; // the width required to hold all the elements on a single row
+    yCoord = elements_start_y_coord;
+    labelXCoord = (window_width - pixelsTakenOnXAxis) / 2; // allows the elements to be centered horizontally
+    textInputXCoord = labelXCoord + labels_width + elements_x_gap;
+    buttonXCoord = textInputXCoord + text_inputs_width + elements_x_gap;
+    saveButtonXCoord = calculateValueFromPercentage(79, TRUE, window_width, window_height);
+    resetButtonXCoord = saveButtonXCoord;
+    saveButtonYCoord = calculateValueFromPercentage(48, FALSE, window_width, window_height);
+    resetButtonYCoord = calculateValueFromPercentage(59, FALSE, window_width, window_height);
+
+    // new new function to move and resize the elements
+}
+static void relocateLayout()
+{
+    SetWindowPos(mainLabelOnTop, NULL, (window_width - labels_width) / 2, mainLabelYCoord, labels_width, elements_height, SWP_NOZORDER);
+
+    SetWindowPos(applicationPathLabel, NULL, labelXCoord, yCoord, labels_width, elements_height, SWP_NOZORDER);
+    SetWindowPos(applicationPathTextInput, NULL, textInputXCoord, yCoord, text_inputs_width, elements_height, SWP_NOZORDER);
+    SetWindowPos(applicationPathButton, NULL, buttonXCoord, yCoord, buttonsWidth, elements_height, SWP_NOZORDER);
+    yCoord += elements_y_gap;
+    SetWindowPos(iconPathLabel, NULL, labelXCoord, yCoord, labels_width, elements_height, SWP_NOZORDER);
+    SetWindowPos(iconPathTextInput, NULL, textInputXCoord, yCoord, text_inputs_width, elements_height, SWP_NOZORDER);
+    SetWindowPos(iconPathButton, NULL, buttonXCoord, yCoord, buttonsWidth, elements_height, SWP_NOZORDER);
+    yCoord += elements_y_gap;
+    SetWindowPos(colourLabel, NULL, labelXCoord, yCoord, labels_width, elements_height, SWP_NOZORDER);
+    SetWindowPos(colourTextInput, NULL, textInputXCoord, yCoord, text_inputs_width, elements_height, SWP_NOZORDER);
+    SetWindowPos(colourButton, NULL, buttonXCoord, yCoord, buttonsWidth, elements_height, SWP_NOZORDER);
+    yCoord += elements_y_gap;
+    SetWindowPos(keep_mouse_wheel_pressed_checkbox, NULL, labelXCoord, yCoord, labels_width, elements_height, SWP_NOZORDER);
+
+    SetWindowPos(saveButton, NULL, saveButtonXCoord, saveButtonYCoord, buttonsWidth, elements_height, SWP_NOZORDER);
+
+    yCoord = elements_start_y_coord;
+    if (volumeStepLabel)
+        SetWindowPos(volumeStepLabel, NULL, labelXCoord, yCoord, labels_width, elements_height, SWP_NOZORDER);
+    if (volumeStepTextInput)
+        SetWindowPos(volumeStepTextInput, NULL, textInputXCoord, yCoord, text_inputs_width, elements_height, SWP_NOZORDER);
+    if (volumeStepUpDown)
+        SetWindowPos(volumeStepUpDown, NULL, 0, 0, 0, 0, SWP_NOZORDER);
+
+    // reset the areas in order to re-assign them to new regions in paint func
+    circle_bottom_side_region = circle_left_side_region = circle_top_side_region = circle_right_side_region = 0;
+    increase_volume_region = lower_volume_region = power_button_region = keyboard_button_region = mute_volume_region = 0;
+}
 void create_window(HINSTANCE inst)
 {
     const char CLASS_NAME[] = "Mouse Tool Configuration Software";
 
     WNDCLASS wc = {0};
-
     wc.lpfnWndProc = windowProc;
     wc.hInstance = inst;
     wc.lpszClassName = CLASS_NAME;
     wc.hCursor = LoadCursor(NULL, IDC_ARROW);
     wc.hbrBackground = (HBRUSH)(COLOR_WINDOW + 1);
-
     RegisterClass(&wc);
 
     // calculate bottom center of screen and window size
-    const int WINDOW_WIDTH_PERCENTUAL = 59, WINDOW_HEIGHT_PERCENTUAL = 35;
     const int SCREEN_WIDTH = GetSystemMetrics(SM_CXSCREEN);
     const int SCREEN_HEIGHT = GetSystemMetrics(SM_CYSCREEN);
 
@@ -544,14 +606,19 @@ void create_window(HINSTANCE inst)
         CLASS_NAME,
         "Mouse Tool Configuration Software",
         WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX,
-        0, 0, window_width, window_height, // supposed to be at least 1500 x 500
+        0, 0, window_width, window_height,
         NULL,
         NULL,
         inst,
         NULL);
 
-    createEllipseRegions(&ellipses_x_center, &ellipses_y_center, &inner_ellipse_half_width, &inner_ellipse_half_height, &outer_ellipse_half_width, &outer_ellipse_half_height,
-                         window_width, window_height, ellipse_sides_points, 4, 12, 7, 22, 2, 0, calculateValueFromPercentage(18, FALSE, window_width, window_height));
+    // assignment of real saved values in the JSON file to local variables
+    // loadedHookInfoValue is needed in the creation of the checkbox in createFields() so it needs to be assigned before that function runs
+    loadedHookInfoValue = get_hook_info();
+    newGeneralConfig.keep_mbuttondown_pressed = loadedHookInfoValue;
+    newGeneralConfig.volume_change_step_value = get_volume_change_step();
+    // calculate measures needed to draw the elements
+    calculateWindowLayout();
     createFields();
 
     ShowWindow(editorWindow, SW_SHOW);
@@ -595,39 +662,55 @@ void paint(HWND hwnd)
 
     // draw the side buttons
     // constant for all the following buttons
-    // we can use any button as they're all the same size
-    const int X_ICON_OFFSET = (int)((600 - 550 - ICONS_WIDTH) / 2);
-    const int Y_ICON_OFFSET = (int)((282 - 232 - ICONS_HEIGHT) / 2);
+    const int SIDE_BUTTONS_WIDTH = calculateValueFromPercentage(4, TRUE, window_width, window_height);
+    const int SIDE_BUTTONS_HEIGHT = SIDE_BUTTONS_WIDTH;
+    const int X_ICON_OFFSET = (int)((SIDE_BUTTONS_WIDTH - ICONS_WIDTH) / 2);
+    const int Y_ICON_OFFSET = (int)((SIDE_BUTTONS_HEIGHT - ICONS_HEIGHT) / 2);
     COLORREF border_colour;
 
     // increase volume button
     const int INCREASE_VOLUME_BUTTON_ID = 4;
+    const int INCREASE_VOLUME_BUTTON_X1 = calculateValueFromPercentage(36, TRUE, window_width, window_height);  // top-left point's x coord
+    const int INCREASE_VOLUME_BUTTON_Y1 = calculateValueFromPercentage(46, FALSE, window_width, window_height); // top-left point's y coord
     border_colour = btnNewConfig[INCREASE_VOLUME_BUTTON_ID].modified ? MODIFIED_OBJ_COLOUR : CLR_INVALID;
-    drawSideButton(550, 232, 600, 282, X_ICON_OFFSET, Y_ICON_OFFSET, (highlighted_side == INCREASE_VOLUME_BUTTON_ID), (increase_volume_region != NULL), hdc, DEFAULT_COLOUR,
+    drawSideButton(INCREASE_VOLUME_BUTTON_X1, INCREASE_VOLUME_BUTTON_Y1, INCREASE_VOLUME_BUTTON_X1 + SIDE_BUTTONS_WIDTH, INCREASE_VOLUME_BUTTON_Y1 + SIDE_BUTTONS_HEIGHT,
+                   X_ICON_OFFSET, Y_ICON_OFFSET, (highlighted_side == INCREASE_VOLUME_BUTTON_ID), (increase_volume_region != NULL), hdc, DEFAULT_COLOUR,
                    get_colour(INCREASE_VOLUME_BUTTON_ID), border_colour, get_icon(INCREASE_VOLUME_BUTTON_ID), &increase_volume_region);
 
     // lower volume button
     const int LOWER_VOLUME_BUTTON_ID = 5;
+    const int LOWER_VOLUME_BUTTON_X1 = calculateValueFromPercentage(36, TRUE, window_width, window_height);  // top-left point's x coord
+    const int LOWER_VOLUME_BUTTON_Y1 = calculateValueFromPercentage(58, FALSE, window_width, window_height); // top-left point's y coord
     border_colour = btnNewConfig[LOWER_VOLUME_BUTTON_ID].modified ? MODIFIED_OBJ_COLOUR : CLR_INVALID;
-    drawSideButton(550, 292, 600, 342, X_ICON_OFFSET, Y_ICON_OFFSET, (highlighted_side == LOWER_VOLUME_BUTTON_ID), (lower_volume_region != NULL), hdc, DEFAULT_COLOUR,
+    drawSideButton(LOWER_VOLUME_BUTTON_X1, LOWER_VOLUME_BUTTON_Y1, LOWER_VOLUME_BUTTON_X1 + SIDE_BUTTONS_WIDTH, LOWER_VOLUME_BUTTON_Y1 + SIDE_BUTTONS_HEIGHT,
+                   X_ICON_OFFSET, Y_ICON_OFFSET, (highlighted_side == LOWER_VOLUME_BUTTON_ID), (lower_volume_region != NULL), hdc, DEFAULT_COLOUR,
                    get_colour(LOWER_VOLUME_BUTTON_ID), border_colour, get_icon(LOWER_VOLUME_BUTTON_ID), &lower_volume_region);
 
     // power button
     const int POWER_BUTTON_ID = 6;
+    const int POWER_BUTTON_X1 = calculateValueFromPercentage(60, TRUE, window_width, window_height);  // top-left point's x coord
+    const int POWER_BUTTON_Y1 = calculateValueFromPercentage(46, FALSE, window_width, window_height); // top-left point's y coord
     border_colour = btnNewConfig[POWER_BUTTON_ID].modified ? MODIFIED_OBJ_COLOUR : CLR_INVALID;
-    drawSideButton(910, 232, 960, 282, X_ICON_OFFSET, Y_ICON_OFFSET, (highlighted_side == POWER_BUTTON_ID), (power_button_region != NULL), hdc, DEFAULT_COLOUR,
+    drawSideButton(POWER_BUTTON_X1, POWER_BUTTON_Y1, POWER_BUTTON_X1 + SIDE_BUTTONS_WIDTH, POWER_BUTTON_Y1 + SIDE_BUTTONS_HEIGHT,
+                   X_ICON_OFFSET, Y_ICON_OFFSET, (highlighted_side == POWER_BUTTON_ID), (power_button_region != NULL), hdc, DEFAULT_COLOUR,
                    get_colour(POWER_BUTTON_ID), border_colour, get_icon(POWER_BUTTON_ID), &power_button_region);
 
     // keyboard button
     const int KEYBOARD_BUTTON_ID = 7;
+    const int KEYBOARD_BUTTON_X1 = calculateValueFromPercentage(60, TRUE, window_width, window_height);  // top-left point's x coord
+    const int KEYBOARD_BUTTON_Y1 = calculateValueFromPercentage(58, FALSE, window_width, window_height); // top-left point's y coord
     border_colour = btnNewConfig[KEYBOARD_BUTTON_ID].modified ? MODIFIED_OBJ_COLOUR : CLR_INVALID;
-    drawSideButton(910, 292, 960, 342, X_ICON_OFFSET, Y_ICON_OFFSET, (highlighted_side == KEYBOARD_BUTTON_ID), (keyboard_button_region != NULL), hdc, DEFAULT_COLOUR,
+    drawSideButton(KEYBOARD_BUTTON_X1, KEYBOARD_BUTTON_Y1, KEYBOARD_BUTTON_X1 + SIDE_BUTTONS_WIDTH, KEYBOARD_BUTTON_Y1 + SIDE_BUTTONS_HEIGHT,
+                   X_ICON_OFFSET, Y_ICON_OFFSET, (highlighted_side == KEYBOARD_BUTTON_ID), (keyboard_button_region != NULL), hdc, DEFAULT_COLOUR,
                    get_colour(KEYBOARD_BUTTON_ID), border_colour, get_icon(KEYBOARD_BUTTON_ID), &keyboard_button_region);
 
     // mute / unmute volume button
-    const int MUTE_VOLUME_BUTTON_ID = 8; // ID 9 is also occupied by the other icon and colour of this button (volume muted / unmuted)
+    const int MUTE_VOLUME_BUTTON_ID = 8;                                                                    // ID 9 is also occupied by the other icon and colour of this button (volume muted / unmuted)
+    const int MUTE_VOLUME_BUTTON_X1 = calculateValueFromPercentage(36, TRUE, window_width, window_height);  // top-left point's x coord
+    const int MUTE_VOLUME_BUTTON_Y1 = calculateValueFromPercentage(70, FALSE, window_width, window_height); // top-left point's y coord
     border_colour = btnNewConfig[MUTE_VOLUME_BUTTON_ID].modified ? MODIFIED_OBJ_COLOUR : CLR_INVALID;
-    drawSideButton(550, 352, 600, 402, X_ICON_OFFSET, Y_ICON_OFFSET, (highlighted_side == MUTE_VOLUME_BUTTON_ID), (mute_volume_region != NULL), hdc, DEFAULT_COLOUR,
+    drawSideButton(MUTE_VOLUME_BUTTON_X1, MUTE_VOLUME_BUTTON_Y1, MUTE_VOLUME_BUTTON_X1 + SIDE_BUTTONS_WIDTH, MUTE_VOLUME_BUTTON_Y1 + SIDE_BUTTONS_HEIGHT,
+                   X_ICON_OFFSET, Y_ICON_OFFSET, (highlighted_side == MUTE_VOLUME_BUTTON_ID), (mute_volume_region != NULL), hdc, DEFAULT_COLOUR,
                    get_colour(MUTE_VOLUME_BUTTON_ID), border_colour, get_icon(MUTE_VOLUME_BUTTON_ID), &mute_volume_region);
 
     EndPaint(hwnd, &window);

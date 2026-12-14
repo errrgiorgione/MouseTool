@@ -13,6 +13,8 @@
 #define APPLICATION_PATH_NAME "application_path"
 #define ICON_PATH_NAME "icon_path"
 #define COLOUR_NAME "colour"
+#define VOLUME_CHANGE_NAME "volume_change_value"
+#define KEEP_MBUTTONDOWN_PRESSED_NAME "keep_mbuttondown_pressed"
 
 static char applications_path[4][MAX_PATH] = {0};
 static HICON loaded_icons[TOTAL_OBJECTS];                 // last element must be the warning icon
@@ -24,7 +26,7 @@ static char json_path[MAX_PATH];
 static JSON_Object *root_obj = 0;
 static int volume_step = 0;
 
-static boolean isExeFile(char *buffer)
+static boolean isExeFile(const char *buffer)
 {
     char *dot = strrchr(buffer, '.');
     buffer = dot;
@@ -139,7 +141,7 @@ int load_volume_change_step()
     // If this value can't be loaded, the tool will assume it to be set to 10. The tool will keep running and the user will be notified.
 
     const int DEFAULT_VOLUME_STEP = 10;
-    volume_step = (int)json_object_get_number(root_obj, "volume_change_value");
+    volume_step = (int)json_object_get_number(root_obj, VOLUME_CHANGE_NAME);
     if (!volume_step)
     {
         volume_step = DEFAULT_VOLUME_STEP;
@@ -396,7 +398,7 @@ int load_hook_info()
 {
     // If this value can't be loaded, the tool will assume it to be false. The tool will keep running and the user will be notified.
 
-    int value = json_object_get_boolean(root_obj, "keep_mbuttondown_pressed");
+    int value = json_object_get_boolean(root_obj, KEEP_MBUTTONDOWN_PRESSED_NAME);
 
     if (value == -1)
     {
@@ -412,8 +414,43 @@ boolean get_hook_info()
     return hook_info;
 }
 
+int loadAllFieldsConfiguration()
+{
+    int result_code = open_root();
+    if (result_code)
+        return result_code;
+
+    result_code = load_applications_path();
+    if (result_code)
+        return result_code;
+
+    result_code = load_icons();
+    if (result_code)
+        return result_code;
+
+    result_code = load_colours();
+    if (result_code)
+        return result_code;
+
+    result_code = load_hook_info();
+    if (result_code)
+    {
+        writeLogToFile(warningLogMessages[2]);
+        setWarningFlag(TRUE);
+    }
+
+    result_code = load_volume_change_step();
+    if (result_code)
+    {
+        writeLogToFile(warningLogMessages[3]);
+        setWarningFlag(TRUE);
+    }
+
+    close_root();
+    return 0;
+}
+
 // write to file functions
-// following functions are available ONLY for circle buttons
 void update_applications_path(int index, char *newValue)
 {
     JSON_Object *obj = json_object_get_object(root_obj, CIRCLE_SIDES_BUTTONS_NAME);
@@ -449,4 +486,12 @@ void update_colour(boolean workingOnCircleBtns, int index, char *newValue)
     JSON_Object *element = json_object_get_object(obj, json_index);
 
     JSON_Status status = json_object_set_string(element, COLOUR_NAME, newValue);
+}
+void update_general_options(int newVolumeStepValue, boolean newKeepButtonPressedValue)
+{
+    JSON_Status status;
+    if (newVolumeStepValue != volume_step) // if the user changed the value, then update it
+        status = json_object_set_number(root_obj, VOLUME_CHANGE_NAME, newVolumeStepValue);
+    if (newKeepButtonPressedValue != hook_info)
+        status = json_object_set_boolean(root_obj, KEEP_MBUTTONDOWN_PRESSED_NAME, newKeepButtonPressedValue);
 }
