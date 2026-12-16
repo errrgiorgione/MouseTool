@@ -492,7 +492,6 @@ LRESULT CALLBACK windowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lp)
                 break;
 
             case SAVE_CHANGES_BUTTON_ID:
-                printf("inizio salvataggio\n");
                 checkForChanges();
                 overwriteChanges(&hasSomethingChanged);
                 break;
@@ -582,7 +581,7 @@ static void relocateLayout()
     circle_bottom_side_region = circle_left_side_region = circle_top_side_region = circle_right_side_region = 0;
     increase_volume_region = lower_volume_region = power_button_region = keyboard_button_region = mute_volume_region = 0;
 }
-void create_window(HINSTANCE inst)
+int create_window(HINSTANCE inst)
 {
     const char CLASS_NAME[] = "Mouse Tool Configuration Software";
 
@@ -611,6 +610,8 @@ void create_window(HINSTANCE inst)
         NULL,
         inst,
         NULL);
+    if (editorWindow == NULL)
+        return 1;
 
     // assignment of real saved values in the JSON file to local variables
     // loadedHookInfoValue is needed in the creation of the checkbox in createFields() so it needs to be assigned before that function runs
@@ -623,6 +624,8 @@ void create_window(HINSTANCE inst)
 
     ShowWindow(editorWindow, SW_SHOW);
     UpdateWindow(editorWindow);
+
+    return 0;
 }
 
 void paint(HWND hwnd)

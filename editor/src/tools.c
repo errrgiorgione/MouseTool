@@ -3,6 +3,9 @@
 #include <shobjidl.h>
 #include <stdio.h>
 #include "../include/tools.h"
+#include "../../shared/include/logs.h"
+
+static char logMessage[LEN_LOG_MESSAGES] = {0};
 
 /**
  * @param destBuffer                The returned buffer with the picked path
@@ -11,10 +14,14 @@
  */
 void openFilePicker(char *destBuffer, int destBufferSize, int filterIndex)
 {
+    char warningMessageText[] = "An error occurred in the file picker. You can still type the path manually.";
+
     HRESULT hr = CoInitializeEx(NULL, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
     if (FAILED(hr))
     {
-        printf("CoInitializeEx for file picker failed\n");
+        snprintf(logMessage, LEN_LOG_MESSAGES, "%s 0x%08lX. Checkpoint 0\n", warningLogMessages[5], (unsigned long)hr);
+        writeLogToFile(logMessage);
+        callWarningMessageBox(warningMessageBoxTitleEditor, warningMessageText);
         return;
     }
 
@@ -62,39 +69,74 @@ void openFilePicker(char *destBuffer, int destBufferSize, int filterIndex)
 
                     if (bytesWritten <= 0)
                     {
-                        printf("Conversion failed with error: %lu\n", GetLastError());
+                        snprintf(logMessage, LEN_LOG_MESSAGES, "%s %lu. Checkpoint 1\n", warningLogMessages[5], GetLastError());
+                        writeLogToFile(logMessage);
+                        callWarningMessageBox(warningMessageBoxTitleEditor, warningMessageText);
                     }
                 }
                 else
-                    printf("failed 1\n");
+                {
+                    snprintf(logMessage, LEN_LOG_MESSAGES, "%s 0x%08lX. Checkpoint 2\n", warningLogMessages[5], (unsigned long)hr);
+                    writeLogToFile(logMessage);
+                    callWarningMessageBox(warningMessageBoxTitleEditor, warningMessageText);
+                }
                 IShellItem_Release(pItem);
             }
             else
-                printf("failed 2\n");
+            {
+                snprintf(logMessage, LEN_LOG_MESSAGES, "%s 0x%08lX. Checkpoint 3\n", warningLogMessages[5], (unsigned long)hr);
+                writeLogToFile(logMessage);
+                callWarningMessageBox(warningMessageBoxTitleEditor, warningMessageText);
+            }
         }
         else
-            printf("failed 3\n"); // most common cause is the user just aborted the operation
+        {
+            // ignore the case where the user just abort the operation
+            if (hr != HRESULT_FROM_WIN32(ERROR_CANCELLED))
+            {
+                snprintf(logMessage, LEN_LOG_MESSAGES, "%s 0x%08lX. Checkpoint 4\n", warningLogMessages[5], (unsigned long)hr);
+                writeLogToFile(logMessage);
+                callWarningMessageBox(warningMessageBoxTitleEditor, warningMessageText);
+            }
+        }
+
         IFileOpenDialog_Release(pFileOpen);
     }
     else
-        printf("hr not initialized\n");
+    {
+        snprintf(logMessage, LEN_LOG_MESSAGES, "%s 0x%08lX. Checkpoint 5\n", warningLogMessages[5], (unsigned long)hr);
+        writeLogToFile(logMessage);
+        callWarningMessageBox(warningMessageBoxTitleEditor, warningMessageText);
+    }
 
     CoUninitialize();
 }
 
 void openColorPicker(HWND owner, COLORREF *colour)
 {
-    static COLORREF custom[16]; /* the dialog's "custom colours" slots; must persist */
+    char warningMessageText[] = "An error occurred in the colour picker. You can still type the colour with the following format: RGB(RRR, GGG, BBB).";
 
+    static COLORREF custom[16]; // the dialog's "custom colours" slots
     CHOOSECOLORA cc = {0};
-    cc.lStructSize = sizeof cc;
+    cc.lStructSize = sizeof(cc);
     cc.hwndOwner = owner;
     cc.lpCustColors = custom;
-    cc.rgbResult = *colour; /* colour shown when it opens */
+    cc.rgbResult = *colour; // colour shown when it opens
     cc.Flags = CC_RGBINIT | CC_FULLOPEN;
 
     if (!ChooseColorA(&cc))
-        return; /* cancelled (or an error) */
+    {
+        DWORD error = CommDlgExtendedError();
+
+        // if error == 0 the user aborted the operation
+        if (error)
+        {
+            snprintf(logMessage, LEN_LOG_MESSAGES, "%s %lu\n", warningLogMessages[6], error);
+            writeLogToFile(logMessage);
+            callWarningMessageBox(warningMessageBoxTitleEditor, warningMessageText);
+        }
+        return;
+    }
 
     *colour = cc.rgbResult;
 }

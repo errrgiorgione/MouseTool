@@ -60,7 +60,7 @@ static VolumeStatus ctx_open(VolumeCtx *ctx)
     }
     else if (hr != RPC_E_CHANGED_MODE)
     {
-        snprintf(logMessage, LEN_LOG_MESSAGES, "%s %s. %s 0x%08lX\n", "[WARNING]", volume_status_string(VOLUME_ERR_COM_INIT), "Error:", (unsigned long)hr);
+        snprintf(logMessage, LEN_LOG_MESSAGES, "%s %s. Checkpoint 0. %s 0x%08lX\n", "[WARNING]", volume_status_string(VOLUME_ERR_COM_INIT), "Error:", (unsigned long)hr);
         writeLogToFile(logMessage);
         setWarningFlag(TRUE);
         return VOLUME_ERR_COM_INIT;
@@ -72,7 +72,7 @@ static VolumeStatus ctx_open(VolumeCtx *ctx)
                           &IID_IMMDeviceEnumerator, (void **)&ctx->enumerator);
     if (FAILED(hr))
     {
-        snprintf(logMessage, LEN_LOG_MESSAGES, "%s %s. Step 1. %s 0x%08lX\n", "[WARNING]", volume_status_string(VOLUME_ERR_API), "Error:", (unsigned long)hr);
+        snprintf(logMessage, LEN_LOG_MESSAGES, "%s %s. Checkpoint 1. %s 0x%08lX\n", "[WARNING]", volume_status_string(VOLUME_ERR_API), "Error:", (unsigned long)hr);
         writeLogToFile(logMessage);
         setWarningFlag(TRUE);
         ctx_close(ctx);
@@ -83,7 +83,7 @@ static VolumeStatus ctx_open(VolumeCtx *ctx)
                                                      eMultimedia, &ctx->device);
     if (FAILED(hr))
     {
-        snprintf(logMessage, LEN_LOG_MESSAGES, "%s %s. Step 2. %s 0x%08lX\n", "[WARNING]", volume_status_string((hr == E_NOTFOUND) ? VOLUME_ERR_NO_DEVICE : VOLUME_ERR_API), "Error:", (unsigned long)hr);
+        snprintf(logMessage, LEN_LOG_MESSAGES, "%s %s. Checkpoint 2. %s 0x%08lX\n", "[WARNING]", volume_status_string((hr == E_NOTFOUND) ? VOLUME_ERR_NO_DEVICE : VOLUME_ERR_API), "Error:", (unsigned long)hr);
         writeLogToFile(logMessage);
         setWarningFlag(TRUE);
         ctx_close(ctx);
@@ -94,7 +94,7 @@ static VolumeStatus ctx_open(VolumeCtx *ctx)
                             NULL, (void **)&ctx->endpoint);
     if (FAILED(hr))
     {
-        snprintf(logMessage, LEN_LOG_MESSAGES, "%s %s. Step 3. %s 0x%08lX\n", "[WARNING]", volume_status_string(VOLUME_ERR_API), "Error:", (unsigned long)hr);
+        snprintf(logMessage, LEN_LOG_MESSAGES, "%s %s. Checkpoint 3. %s 0x%08lX\n", "[WARNING]", volume_status_string(VOLUME_ERR_API), "Error:", (unsigned long)hr);
         writeLogToFile(logMessage);
         setWarningFlag(TRUE);
         ctx_close(ctx);
@@ -113,7 +113,7 @@ static VolumeStatus read_state(const VolumeCtx *ctx, int *percent, bool *muted)
     HRESULT hr = IAudioEndpointVolume_GetMasterVolumeLevelScalar(ctx->endpoint, &scalar);
     if (FAILED(hr))
     {
-        snprintf(logMessage, LEN_LOG_MESSAGES, "[WARNING] Failed to read volume level. Error: 0x%08lX\n", (unsigned long)hr);
+        snprintf(logMessage, LEN_LOG_MESSAGES, "%s 0x%08lX\n", warningLogMessages[10], (unsigned long)hr);
         writeLogToFile(logMessage);
         setWarningFlag(TRUE);
         return VOLUME_ERR_API;
@@ -122,7 +122,7 @@ static VolumeStatus read_state(const VolumeCtx *ctx, int *percent, bool *muted)
     hr = IAudioEndpointVolume_GetMute(ctx->endpoint, &m);
     if (FAILED(hr))
     {
-        snprintf(logMessage, LEN_LOG_MESSAGES, "[WARNING] Failed to read mute state. Error: 0x%08lX\n", (unsigned long)hr);
+        snprintf(logMessage, LEN_LOG_MESSAGES, "%s 0x%08lX\n", warningLogMessages[11], (unsigned long)hr);
         writeLogToFile(logMessage);
         setWarningFlag(TRUE);
         return VOLUME_ERR_API;
@@ -145,7 +145,7 @@ static VolumeStatus write_volume(const VolumeCtx *ctx, int percent)
 
     if (FAILED(hr))
     {
-        snprintf(logMessage, LEN_LOG_MESSAGES, "[WARNING] Failed to change volume. Error: 0x%08lX\n", (unsigned long)hr);
+        snprintf(logMessage, LEN_LOG_MESSAGES, "%s 0x%08lX\n", warningLogMessages[12], (unsigned long)hr);
         writeLogToFile(logMessage);
         setWarningFlag(TRUE);
         return VOLUME_ERR_API;
@@ -159,7 +159,7 @@ static VolumeStatus write_mute(const VolumeCtx *ctx, bool mute)
 
     if (FAILED(hr))
     {
-        snprintf(logMessage, LEN_LOG_MESSAGES, "[WARNING] Failed to change mute state. Error: 0x%08lX\n", (unsigned long)hr);
+        snprintf(logMessage, LEN_LOG_MESSAGES, "%s 0x%08lX\n", warningLogMessages[13], (unsigned long)hr);
         writeLogToFile(logMessage);
         setWarningFlag(TRUE);
         return VOLUME_ERR_API;

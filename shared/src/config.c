@@ -16,6 +16,7 @@
 #define VOLUME_CHANGE_NAME "volume_change_value"
 #define KEEP_MBUTTONDOWN_PRESSED_NAME "keep_mbuttondown_pressed"
 
+static char logMessage[LEN_LOG_MESSAGES] = {0};
 static char applications_path[4][MAX_PATH] = {0};
 static HICON loaded_icons[TOTAL_OBJECTS];                 // last element must be the warning icon
 static char loaded_icons_paths[CIRCLE_OBJECTS][MAX_PATH]; // only circle objs can have custom icons
@@ -26,14 +27,64 @@ static char json_path[MAX_PATH];
 static JSON_Object *root_obj = 0;
 static int volume_step = 0;
 
-static boolean isExeFile(const char *buffer)
+static boolean isExeFile(const char *path)
 {
-    char *dot = strrchr(buffer, '.');
-    buffer = dot;
+    // check if it's an exe valid and it's valid
+    boolean isExe = FALSE, isValid = FALSE;
 
-    if (!strcmp(buffer, ".exe"))
+    /*
+    GetBinaryTypeA returns non-zero value if the path points to a valid binary file, this includes .exe, .scr, .com, etc...
+    At this moment this project as whole accepts only .exe binary files so the file gets checked with GetBinaryTypeA to test wheter it's a valid binary file but its extension also gets tested to check
+    wheter it's a .exe binary file, ignoring the other binary files' extensions.
+    Due to the way of proceeding of this code, GetBinaryTypeA must be run before the extension check.
+
+    Also, GetBinaryTypeA may not be able to retreat the file if this is located in a protected folder (like C:\Program Files\WindowsApps), the script will therefore notifie the user and it will not
+    proceed any further.
+    */
+
+    DWORD binaryType;
+    isValid = GetBinaryTypeA(path, &binaryType) != 0;
+    if (!isValid)
+    {
+        DWORD error = GetLastError();
+        if (error == ERROR_ACCESS_DENIED)
+        {
+            callWarningMessageBox(warningMessageBoxTitleEditor, "The specified path is located in a protected folder and the necessary checks cannot be run on it. Please specify another path.");
+            return FALSE;
+        }
+    }
+
+    char *dot = strrchr(path, '.');
+    path = dot;
+
+    if (!strcmp(path, ".exe"))
+        isExe = TRUE;
+
+    return (isExe && isValid);
+}
+static boolean isIcoFile(const char *path)
+{
+    /*
+    To be improved by checking the ICO structure itself
+    */
+    char *dot = strrchr(path, '.');
+    path = dot;
+
+    if (!strcmp(path, ".ico"))
         return TRUE;
     return FALSE;
+}
+static JSON_Object *findMacroArea(char *area, int checkpoint_number)
+{
+    JSON_Object *obj = json_object_get_object(root_obj, area);
+    if (!obj)
+    {
+        snprintf(logMessage, LEN_LOG_MESSAGES, "%s. Checkpoint %d\n", errorLogMessages[2], checkpoint_number);
+        writeLogToFile(logMessage);
+        callErrorMessageBox();
+        exit(3); // close the script
+    }
+    return obj;
 }
 
 void getAbsPath(char *dest, char *output)
@@ -54,7 +105,8 @@ int open_root()
 
     if (!root)
     {
-        writeLogToFile(errorLogMessages[1]);
+        strcpy(logMessage, errorLogMessages[1]);
+        writeLogToFile(logMessage);
         callErrorMessageBox();
         return 2;
     }
@@ -62,7 +114,8 @@ int open_root()
     root_obj = json_value_get_object(root);
     if (!root_obj)
     {
-        writeLogToFile(errorLogMessages[2]);
+        snprintf(logMessage, LEN_LOG_MESSAGES, "%s. Checkpoint 0", errorLogMessages[2]);
+        writeLogToFile(logMessage);
         callErrorMessageBox();
         return 3;
     }
@@ -82,13 +135,7 @@ void save_file()
 // read file functions
 int load_applications_path()
 {
-    JSON_Object *circle_obj = json_object_get_object(root_obj, CIRCLE_SIDES_BUTTONS_NAME);
-    if (!circle_obj)
-    {
-        writeLogToFile(errorLogMessages[2]);
-        callErrorMessageBox();
-        return 3;
-    }
+    JSON_Object *circle_obj = findMacroArea(CIRCLE_SIDES_BUTTONS_NAME, 1);
 
     /*
     json_object_get_object 's 2nd parameter expects a const char * .
@@ -103,7 +150,6 @@ int load_applications_path()
     notified of this problem.
     */
 
-    char logBuffer[LEN_LOG_MESSAGES];
     int i;
     char json_index[2] = {'\0'};
     for (i = 0; i < CIRCLE_OBJECTS; i++)
@@ -112,8 +158,8 @@ int load_applications_path()
         JSON_Object *app = json_object_get_object(circle_obj, json_index);
         if (!app)
         {
-            snprintf(logBuffer, LEN_LOG_MESSAGES, "%s %d\n", warningLogMessages[4], i);
-            writeLogToFile(logBuffer);
+            snprintf(logMessage, LEN_LOG_MESSAGES, "%s %d. Checkpoint 0\n", warningLogMessages[4], i);
+            writeLogToFile(logMessage);
             setWarningFlag(TRUE);
             continue;
         }
@@ -121,8 +167,8 @@ int load_applications_path()
         const char *path = json_object_get_string(app, APPLICATION_PATH_NAME);
         if (!path)
         {
-            snprintf(logBuffer, LEN_LOG_MESSAGES, "%s %d\n", warningLogMessages[4], i);
-            writeLogToFile(logBuffer);
+            snprintf(logMessage, LEN_LOG_MESSAGES, "%s %d. Checkpoint 1\n", warningLogMessages[4], i);
+            writeLogToFile(logMessage);
             setWarningFlag(TRUE);
             continue;
         }
@@ -156,33 +202,26 @@ int get_volume_change_step()
 int load_icons()
 {
     // circle objects
-    JSON_Object *circle_obj = json_object_get_object(root_obj, CIRCLE_SIDES_BUTTONS_NAME);
-    if (!circle_obj)
-    {
-        writeLogToFile(errorLogMessages[2]);
-        callErrorMessageBox();
-        return 3;
-    }
+    JSON_Object *obj = findMacroArea(CIRCLE_SIDES_BUTTONS_NAME, 2);
 
     /*
     The reason why no return statement are defined in the for loops is because even if an icon was missing, the tool can still work and do what it is intended
     to do as long as load_applications_path() is successfull. The user experience will be affected, but I do not believe this needs to make the tool stops its
-    execution. The user will be noticed of the problem.
+    execution. The user will be notified of the problem.
     */
 
-    char logBuffer[LEN_LOG_MESSAGES];
     int i;
     char json_index[2] = {'\0'};
     for (i = 0; i < CIRCLE_OBJECTS; i++)
     {
         HICON icon;
         snprintf(json_index, 2, "%d", i);
-        JSON_Object *app = json_object_get_object(circle_obj, json_index);
+        JSON_Object *app = json_object_get_object(obj, json_index);
         if (!app)
         {
             loaded_icons[i] = NULL;
-            snprintf(logBuffer, LEN_LOG_MESSAGES, "%s %d\n", warningLogMessages[0], i);
-            writeLogToFile(logBuffer);
+            snprintf(logMessage, LEN_LOG_MESSAGES, "%s %d. Checkpoint 0\n", warningLogMessages[0], i);
+            writeLogToFile(logMessage);
             setWarningFlag(TRUE);
             continue;
         }
@@ -204,8 +243,8 @@ int load_icons()
         if (!icon)
         {
             loaded_icons[i] = NULL;
-            snprintf(logBuffer, LEN_LOG_MESSAGES, "%s %d\n", warningLogMessages[0], i);
-            writeLogToFile(logBuffer);
+            snprintf(logMessage, LEN_LOG_MESSAGES, "%s %d. Checkpoint 1\n", warningLogMessages[0], i);
+            writeLogToFile(logMessage);
             setWarningFlag(TRUE);
             continue;
         }
@@ -217,24 +256,18 @@ int load_icons()
     }
 
     // side objects
-    circle_obj = json_object_get_object(root_obj, SIDE_BUTTONS_NAME);
-    if (!circle_obj)
-    {
-        writeLogToFile(errorLogMessages[2]);
-        callErrorMessageBox();
-        return 3;
-    }
+    obj = findMacroArea(SIDE_BUTTONS_NAME, 3);
 
     for (i = 0; i < SIDE_OBJECTS; i++)
     {
         HICON icon;
         snprintf(json_index, 2, "%d", i);
-        JSON_Object *app = json_object_get_object(circle_obj, json_index);
+        JSON_Object *app = json_object_get_object(obj, json_index);
         if (!app)
         {
             loaded_icons[i + CIRCLE_OBJECTS] = NULL;
-            snprintf(logBuffer, LEN_LOG_MESSAGES, "%s %d\n", warningLogMessages[0], i + CIRCLE_OBJECTS);
-            writeLogToFile(logBuffer);
+            snprintf(logMessage, LEN_LOG_MESSAGES, "%s %d. Checkpoint 2\n", warningLogMessages[0], i + CIRCLE_OBJECTS);
+            writeLogToFile(logMessage);
             setWarningFlag(TRUE);
             continue;
         }
@@ -246,8 +279,8 @@ int load_icons()
         if (!icon)
         {
             loaded_icons[i + CIRCLE_OBJECTS] = NULL;
-            snprintf(logBuffer, LEN_LOG_MESSAGES, "%s %d\n", warningLogMessages[0], i + CIRCLE_OBJECTS);
-            writeLogToFile(logBuffer);
+            snprintf(logMessage, LEN_LOG_MESSAGES, "%s %d. Checkpoint 3\n", warningLogMessages[0], i + CIRCLE_OBJECTS);
+            writeLogToFile(logMessage);
             setWarningFlag(TRUE);
             continue;
         }
@@ -274,31 +307,24 @@ HICON get_icon(int index)
 int load_colours()
 {
     // circle objects
-    JSON_Object *circle_obj = json_object_get_object(root_obj, CIRCLE_SIDES_BUTTONS_NAME);
-    if (!circle_obj)
-    {
-        writeLogToFile(errorLogMessages[2]);
-        callErrorMessageBox();
-        return 3;
-    }
+    JSON_Object *obj = findMacroArea(CIRCLE_SIDES_BUTTONS_NAME, 4);
 
     /*
     No return statements in the loop because even if a color can't be loaded the tool can still operate normally.
     The user will be notified of the error and the DEFAULT_COLOR will be applied where the chosen color couldn't be loaded.
     */
 
-    char log[LEN_LOG_MESSAGES];
     const COLORREF DEFAULT_COLOR = RGB(173, 216, 230);
     int i, x;
     char json_index[2] = {'\0'};
     for (i = 0; i < CIRCLE_OBJECTS; i++)
     {
         snprintf(json_index, 2, "%d", i);
-        JSON_Object *app = json_object_get_object(circle_obj, json_index);
+        JSON_Object *app = json_object_get_object(obj, json_index);
         if (!app)
         {
-            snprintf(log, LEN_LOG_MESSAGES, "%s %d\n", warningLogMessages[1], i);
-            writeLogToFile(log);
+            snprintf(logMessage, LEN_LOG_MESSAGES, "%s %d. Checkpoint 0\n", warningLogMessages[1], i);
+            writeLogToFile(logMessage);
             setWarningFlag(TRUE);
             loaded_colors[i] = DEFAULT_COLOR;
             continue;
@@ -307,8 +333,8 @@ int load_colours()
         const char *colour_str = json_object_get_string(app, COLOUR_NAME);
         if (!colour_str)
         {
-            snprintf(log, LEN_LOG_MESSAGES, "%s %d\n", warningLogMessages[1], i);
-            writeLogToFile(log);
+            snprintf(logMessage, LEN_LOG_MESSAGES, "%s %d. Checkpoint 1\n", warningLogMessages[1], i);
+            writeLogToFile(logMessage);
             setWarningFlag(TRUE);
             loaded_colors[i] = DEFAULT_COLOR;
             continue;
@@ -336,22 +362,16 @@ int load_colours()
     }
 
     // side objects
-    circle_obj = json_object_get_object(root_obj, SIDE_BUTTONS_NAME);
-    if (!circle_obj)
-    {
-        writeLogToFile(errorLogMessages[2]);
-        callErrorMessageBox();
-        return 3;
-    }
+    obj = findMacroArea(SIDE_BUTTONS_NAME, 5);
 
     for (i = 0; i < SIDE_OBJECTS; i++)
     {
         snprintf(json_index, 2, "%d", i);
-        JSON_Object *app = json_object_get_object(circle_obj, json_index);
+        JSON_Object *app = json_object_get_object(obj, json_index);
         if (!app)
         {
-            snprintf(log, LEN_LOG_MESSAGES, "%s %d\n", warningLogMessages[1], i + CIRCLE_OBJECTS);
-            writeLogToFile(log);
+            snprintf(logMessage, LEN_LOG_MESSAGES, "%s %d. Checkpoint 2\n", warningLogMessages[1], i + CIRCLE_OBJECTS);
+            writeLogToFile(logMessage);
             setWarningFlag(TRUE);
             loaded_colors[i + CIRCLE_OBJECTS] = DEFAULT_COLOR;
             continue;
@@ -360,8 +380,8 @@ int load_colours()
         const char *colour_str = json_object_get_string(app, COLOUR_NAME);
         if (!colour_str)
         {
-            snprintf(log, LEN_LOG_MESSAGES, "%s %d\n", warningLogMessages[1], i + CIRCLE_OBJECTS);
-            writeLogToFile(log);
+            snprintf(logMessage, LEN_LOG_MESSAGES, "%s %d. Checkpoint 3\n", warningLogMessages[1], i + CIRCLE_OBJECTS);
+            writeLogToFile(logMessage);
             setWarningFlag(TRUE);
             loaded_colors[i + CIRCLE_OBJECTS] = DEFAULT_COLOR;
             continue;
@@ -435,14 +455,16 @@ int loadAllFieldsConfiguration()
     result_code = load_hook_info();
     if (result_code)
     {
-        writeLogToFile(warningLogMessages[2]);
+        strcpy(logMessage, warningLogMessages[2]);
+        writeLogToFile(logMessage);
         setWarningFlag(TRUE);
     }
 
     result_code = load_volume_change_step();
     if (result_code)
     {
-        writeLogToFile(warningLogMessages[3]);
+        strcpy(logMessage, warningLogMessages[3]);
+        writeLogToFile(logMessage);
         setWarningFlag(TRUE);
     }
 
@@ -453,6 +475,12 @@ int loadAllFieldsConfiguration()
 // write to file functions
 void update_applications_path(int index, char *newValue)
 {
+    if (!isExeFile(newValue))
+    {
+        callWarningMessageBox(warningMessageBoxTitleEditor, "Software specified in application path must be a valid .exe file");
+        return;
+    }
+
     JSON_Object *obj = json_object_get_object(root_obj, CIRCLE_SIDES_BUTTONS_NAME);
 
     char json_index[2] = {'\0'};
@@ -460,21 +488,32 @@ void update_applications_path(int index, char *newValue)
     JSON_Object *element = json_object_get_object(obj, json_index);
 
     JSON_Status status = json_object_set_string(element, APPLICATION_PATH_NAME, newValue);
+    if (status == JSONFailure)
+    {
+        callWarningMessageBox(warningMessageBoxTitleEditor, "Failed to set the new software specified in application path.");
+        // JSON_Status doesn't give any additional information on why the operation failed so writing it to log would be useless
+    }
 }
 void update_icons_path(int index, char *newValue)
 {
+    if (!isIcoFile(newValue))
+    {
+        callWarningMessageBox(warningMessageBoxTitleEditor, "Icon specified in icon path must be a valid .ico file");
+        return;
+    }
+
     JSON_Object *obj = json_object_get_object(root_obj, CIRCLE_SIDES_BUTTONS_NAME);
 
     char json_index[2] = {'\0'};
     snprintf(json_index, 2, "%d", index);
     JSON_Object *element = json_object_get_object(obj, json_index);
 
-    /*
-    In case of no icon_path specified in the JSON file, the script uses the icon of the exe file specified in application_path.
-    Due to this behaviour, in form.c the icon path input is set to the exe file
-    */
-
     JSON_Status status = json_object_set_string(element, ICON_PATH_NAME, newValue);
+    if (status == JSONFailure)
+    {
+        callWarningMessageBox(warningMessageBoxTitleEditor, "Failed to set the new icon specified in icon path.");
+        // JSON_Status doesn't give any additional information on why the operation failed so writing it to log would be useless
+    }
 }
 void update_colour(boolean workingOnCircleBtns, int index, char *newValue)
 {
@@ -486,12 +525,31 @@ void update_colour(boolean workingOnCircleBtns, int index, char *newValue)
     JSON_Object *element = json_object_get_object(obj, json_index);
 
     JSON_Status status = json_object_set_string(element, COLOUR_NAME, newValue);
+    if (status == JSONFailure)
+    {
+        callWarningMessageBox(warningMessageBoxTitleEditor, "Failed to set the new specified colour.");
+        // JSON_Status doesn't give any additional information on why the operation failed so writing it to log would be useless
+    }
 }
 void update_general_options(int newVolumeStepValue, boolean newKeepButtonPressedValue)
 {
     JSON_Status status;
     if (newVolumeStepValue != volume_step) // if the user changed the value, then update it
+    {
         status = json_object_set_number(root_obj, VOLUME_CHANGE_NAME, newVolumeStepValue);
+        if (status == JSONFailure)
+        {
+            callWarningMessageBox(warningMessageBoxTitleEditor, "Failed to set the new specified volume step value.");
+            // JSON_Status doesn't give any additional information on why the operation failed so writing it to log would be useless
+        }
+    }
     if (newKeepButtonPressedValue != hook_info)
-        status = json_object_set_boolean(root_obj, KEEP_MBUTTONDOWN_PRESSED_NAME, newKeepButtonPressedValue);
+    {
+        if (status == JSONFailure)
+        {
+            status = json_object_set_boolean(root_obj, KEEP_MBUTTONDOWN_PRESSED_NAME, newKeepButtonPressedValue);
+            callWarningMessageBox(warningMessageBoxTitleEditor, "Failed to change the hold-to-activate preference");
+            // JSON_Status doesn't give any additional information on why the operation failed so writing it to log would be useless
+        }
+    }
 }

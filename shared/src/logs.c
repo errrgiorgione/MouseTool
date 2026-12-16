@@ -35,7 +35,6 @@ void isLogFileUsable()
         fclose(f);
     else
     {
-        // logging disabled, program continues
         loggingDisabled = TRUE;
         OutputDebugStringA("Mouse tool: log file unusable, logging disabled\n");
     }
@@ -44,15 +43,12 @@ void openLogsFile()
 {
     fptr = fopen(log_file, "a");
 }
-void closeLogsFile()
-{
-    if (fptr)
-        fclose(fptr);
-}
 void writeLogToFile(char *text)
 {
     if (loggingDisabled)
         return;
+    if (!fptr)
+        OutputDebugStringA("Logs file should be available but it's not found\n");
     fprintf(fptr, text);
     fflush(fptr);
 }
@@ -61,9 +57,9 @@ void callErrorMessageBox()
 {
     MessageBox(NULL, "An error didn't allow the correct execution of the Mouse tool.", "Mouse tool error", MB_OK | MB_ICONERROR);
 }
-void callWarningMessageBox(const char *message)
+void callWarningMessageBox(const char *title, const char *message)
 {
-    MessageBox(NULL, message, "Mouse tool warning", MB_OK | MB_ICONEXCLAMATION);
+    MessageBox(NULL, message, title, MB_OK | MB_ICONEXCLAMATION);
 }
 
 void setWarningFlag(boolean value)

@@ -5,18 +5,23 @@
 #include "../include/volume.h"
 #include "../../shared/include/logs.h"
 
+static char logMessage[LEN_LOG_MESSAGES];
+
 static void spawnChildProcess(char path[])
 {
+    const char warningMessage[] = "Failed to open the desidered application.";
+
     if (!(strcmp(path, "")))
     {
-        writeLogToFile("[WARNING] Failed to open undefined appliction\n");
-        callWarningMessageBox("Failed to open the desidered application.");
+        snprintf(logMessage, LEN_LOG_MESSAGES, "%s", warningLogMessages[7]);
+        writeLogToFile(logMessage);
+        callWarningMessageBox(warningMessageBoxTitleTool, warningMessage);
         return;
     }
 
     SHELLEXECUTEINFOA sei = {0};
-    sei.cbSize = sizeof sei;
-    sei.fMask = SEE_MASK_NOCLOSEPROCESS;
+    sei.cbSize = sizeof(sei);
+    sei.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_FLAG_NO_UI;
     sei.lpVerb = "open";
     sei.lpFile = path;
     sei.nShow = SW_SHOWNORMAL;
@@ -24,17 +29,14 @@ static void spawnChildProcess(char path[])
     int value = ShellExecuteExA(&sei);
     if (!value)
     {
-        char log[LEN_LOG_MESSAGES] = {0};
-        snprintf(log, LEN_LOG_MESSAGES, "[WARNING] Failed to open defined application. Error code: %d\n", GetLastError());
-        writeLogToFile(log);
-        // ShellExecuteExA prompts its own error dialog when something goes wrong
+        snprintf(logMessage, LEN_LOG_MESSAGES, "%s %lu\n", warningLogMessages[8], GetLastError());
+        writeLogToFile(logMessage);
+        callWarningMessageBox(warningMessageBoxTitleTool, warningMessage);
     }
 }
 
 static int getPrivileges(void)
 {
-    char log[LEN_LOG_MESSAGES];
-
     HANDLE hToken;
     TOKEN_PRIVILEGES tp;
     LUID luid;
@@ -42,16 +44,16 @@ static int getPrivileges(void)
     int result_code = OpenProcessToken(GetCurrentProcess(), TOKEN_ADJUST_PRIVILEGES | TOKEN_QUERY, &hToken);
     if (!result_code)
     {
-        snprintf(log, LEN_LOG_MESSAGES, "%s %d\n", "[WARNING] Failed to get privileges. Step 1. Error code: ", GetLastError());
-        writeLogToFile(log);
+        snprintf(logMessage, LEN_LOG_MESSAGES, "%s %d. Checkpoint 0\n", warningLogMessages[9], GetLastError());
+        writeLogToFile(logMessage);
         return 1;
     }
 
     result_code = LookupPrivilegeValue(NULL, SE_SHUTDOWN_NAME, &luid);
     if (!result_code)
     {
-        snprintf(log, LEN_LOG_MESSAGES, "%s %d\n", "[WARNING] Failed to get privileges. Step 2. Error code: ", GetLastError());
-        writeLogToFile(log);
+        snprintf(logMessage, LEN_LOG_MESSAGES, "%s %d. Checkpoint 1\n", warningLogMessages[9], GetLastError());
+        writeLogToFile(logMessage);
         return 1;
     }
 
@@ -62,8 +64,8 @@ static int getPrivileges(void)
     result_code = AdjustTokenPrivileges(hToken, FALSE, &tp, sizeof(TOKEN_PRIVILEGES), NULL, NULL);
     if (!result_code)
     {
-        snprintf(log, LEN_LOG_MESSAGES, "%s %d\n", "[WARNING] Failed to get privileges. Step 3. Error code: ", GetLastError());
-        writeLogToFile(log);
+        snprintf(logMessage, LEN_LOG_MESSAGES, "%s %d. Checkpoint 2\n", warningLogMessages[9], GetLastError());
+        writeLogToFile(logMessage);
         return 1;
     }
     CloseHandle(hToken);
@@ -105,7 +107,7 @@ void changeMasterVolume(boolean increase)
         st = volume_decrease(step, &n);
 
     if (st != VOLUME_OK)
-        callWarningMessageBox("Impossible to modify the device's volume.");
+        callWarningMessageBox(warningMessageBoxTitleTool, "Impossible to modify the device's volume.");
 }
 
 void toggleMasterVolume()
@@ -114,7 +116,7 @@ void toggleMasterVolume()
     VolumeStatus st = volume_toggle_mute(&b);
 
     if (st != VOLUME_OK)
-        callWarningMessageBox("Impossible to mute/unmute the device's volume.");
+        callWarningMessageBox(warningMessageBoxTitleTool, "Impossible to mute/unmute the device's volume.");
 }
 
 void powerButtonAction()
@@ -122,7 +124,7 @@ void powerButtonAction()
     int result_code = getPrivileges();
     if (result_code)
     {
-        callWarningMessageBox("Failed to shut down the device.");
+        callWarningMessageBox(warningMessageBoxTitleTool, "Failed to shut down the device.");
         return;
     }
     ExitWindowsEx(EWX_POWEROFF, SHTDN_REASON_MAJOR_OTHER);

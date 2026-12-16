@@ -32,7 +32,6 @@ static void resetLoadedValues(boolean *hasSomethingChanged)
     memset(btnNewConfig, 0, sizeof(btnNewConfig));
     memset(&newGeneralConfig, 0, sizeof(newGeneralConfig));
     loadAllFieldsConfiguration();
-    printf("checkpoint\n");
 }
 
 void overwriteChanges(boolean *hasSomethingChanged)
@@ -70,5 +69,4 @@ void overwriteChanges(boolean *hasSomethingChanged)
     save_file();
     close_root();
     resetLoadedValues(hasSomethingChanged);
-    printf("fine salvataggio\n");
 }

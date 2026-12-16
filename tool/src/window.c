@@ -277,11 +277,8 @@ int window_create(HINSTANCE inst)
         NULL,
         inst,
         NULL);
-
     if (neWindowHwnd == NULL)
-    {
         return 1;
-    }
 
     SetLayeredWindowAttributes(neWindowHwnd, RGB(0, 0, 0), 0, LWA_COLORKEY);
     ShowWindow(neWindowHwnd, SW_HIDE); // make sure that it always starts as hidden

@@ -2,7 +2,7 @@
   "circle_sides_applications": {
     "0": {
       "name": "circle_bottom_side",
-      "application_path": "C:\\Program Files\\WindowsApps\\Microsoft.WindowsNotepad_11.2609.11.0_x64__8wekyb3d8bbwe\\Notepad\\Notepad.exe",
+      "application_path": "C:\\Windows\\System32\\notepad.exe",
       "icon_path": "",
       "colour": "173,216,230"
     },
