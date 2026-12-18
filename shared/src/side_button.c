@@ -9,6 +9,7 @@
  * @param y_offset              As the icon is drawn starting from the top-left corner, this parameter allows to vertically align it
  * @param isSelected            Wheter the button has been selected
  * @param isDefined             Wheter the button's Elliptic Region has already been defined
+ * @param hasBorders            Wheter the button has a custom border, if FALSE use the Windows' default border
  * @param hdc                   The HDC structure to draw to
  * @param default_color         The default colour to display if isSelected is false
  * @param highligted_colour     The colour to display if isSelected is true
@@ -16,16 +17,21 @@
  * @param icon                  The loaded icon to display on the button
  * @param region                A pointer to a HRGN structure that defines the clickable area
  */
-void drawSideButton(int x1, int y1, int x2, int y2, int x_offset, int y_offset, boolean isSelected, boolean isDefined, HDC hdc, COLORREF default_colour,
+void drawSideButton(int x1, int y1, int x2, int y2, int x_offset, int y_offset, boolean isSelected, boolean isDefined, boolean hasBorders, HDC hdc, COLORREF default_colour,
                     COLORREF highligted_colour, COLORREF border_colour, HICON icon, HRGN *region)
 {
     COLORREF c = isSelected ? highligted_colour : default_colour;
     SelectObject(hdc, GetStockObject(DC_BRUSH));
     SetDCBrushColor(hdc, c);
 
-    // border
-    HPEN hPen = border_colour != CLR_INVALID ? CreatePen(PS_SOLID, 2, border_colour) : (HPEN)GetStockObject(BLACK_PEN);
-    HPEN hOldPen = SelectObject(hdc, hPen);
+    // borders
+    HPEN hPen = NULL;
+    HPEN hOldPen = NULL;
+    if (hasBorders)
+    {
+        hPen = CreatePen(PS_SOLID, 2, border_colour != CLR_INVALID ? border_colour : RGB(1, 1, 1));
+        hOldPen = SelectObject(hdc, hPen);
+    }
 
     Ellipse(hdc, x1, y1, x2, y2);
     if (!isDefined)
@@ -36,4 +42,10 @@ void drawSideButton(int x1, int y1, int x2, int y2, int x_offset, int y_offset, 
 
     if (icon)
         DrawIcon(hdc, x1 + x_offset, y1 + y_offset, icon);
+
+    if (hasBorders)
+    {
+        SelectObject(hdc, hOldPen);
+        DeleteObject(hPen);
+    }
 }

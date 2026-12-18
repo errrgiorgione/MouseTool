@@ -1,6 +1,6 @@
 #include <windows.h>
-#include <stdio.h>
 #include "../include/update_config.h"
+#include "../../shared/include/ipc.h"
 
 SlotBtns btnNewConfig[TOTAL_OBJECTS - 1] = {0}; // modified field is now false
 GeneralConfigOptions newGeneralConfig = {0};
@@ -32,6 +32,16 @@ static void resetLoadedValues(boolean *hasSomethingChanged)
     memset(btnNewConfig, 0, sizeof(btnNewConfig));
     memset(&newGeneralConfig, 0, sizeof(newGeneralConfig));
     loadAllFieldsConfiguration();
+}
+static void notify_user()
+{
+    MessageBox(NULL, "Changes saved", "Editor message", MB_OK | MB_ICONINFORMATION);
+}
+static void notify_tool()
+{
+    HWND tool = FindWindowA(MOUSE_TOOL_CLASS_NAME, NULL);
+    if (tool)
+        PostMessage(tool, WM_APP_RELOAD_JSON, 0, 0);
 }
 
 void overwriteChanges(boolean *hasSomethingChanged)
@@ -66,7 +76,10 @@ void overwriteChanges(boolean *hasSomethingChanged)
     if (newGeneralConfig.modified)
         update_general_options(newGeneralConfig.volume_change_step_value, newGeneralConfig.keep_mbuttondown_pressed);
 
-    save_file();
+    save_file(); // save anyway, if something was wrong in the new values the previous update_x functions have handled it
     close_root();
+
+    notify_user();
+    notify_tool();
     resetLoadedValues(hasSomethingChanged);
 }

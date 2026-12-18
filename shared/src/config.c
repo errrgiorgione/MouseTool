@@ -57,13 +57,20 @@ static boolean isExeFile(const char *path)
     char *dot = strrchr(path, '.');
     path = dot;
 
-    if (!strcmp(path, ".exe"))
-        isExe = TRUE;
+    if (path)
+    {
+        if (!strcmp(path, ".exe"))
+            isExe = TRUE;
+    }
+    else
+        isExe = FALSE;
 
     return (isExe && isValid);
 }
 static boolean isIcoFile(const char *path)
 {
+    if (!strcmp(path, ""))
+        return TRUE;
     /*
     To be improved by checking the ICO structure itself
     */
@@ -481,7 +488,7 @@ void update_applications_path(int index, char *newValue)
         return;
     }
 
-    JSON_Object *obj = json_object_get_object(root_obj, CIRCLE_SIDES_BUTTONS_NAME);
+    JSON_Object *obj = findMacroArea(CIRCLE_SIDES_BUTTONS_NAME, 6);
 
     char json_index[2] = {'\0'};
     snprintf(json_index, 2, "%d", index);
@@ -496,13 +503,14 @@ void update_applications_path(int index, char *newValue)
 }
 void update_icons_path(int index, char *newValue)
 {
+    // newValue might be empty string (the script will then use the icon of the exe file specified in application path)
     if (!isIcoFile(newValue))
     {
         callWarningMessageBox(warningMessageBoxTitleEditor, "Icon specified in icon path must be a valid .ico file");
         return;
     }
 
-    JSON_Object *obj = json_object_get_object(root_obj, CIRCLE_SIDES_BUTTONS_NAME);
+    JSON_Object *obj = findMacroArea(CIRCLE_SIDES_BUTTONS_NAME, 7);
 
     char json_index[2] = {'\0'};
     snprintf(json_index, 2, "%d", index);
@@ -517,7 +525,7 @@ void update_icons_path(int index, char *newValue)
 }
 void update_colour(boolean workingOnCircleBtns, int index, char *newValue)
 {
-    JSON_Object *obj = json_object_get_object(root_obj, workingOnCircleBtns ? CIRCLE_SIDES_BUTTONS_NAME : SIDE_BUTTONS_NAME);
+    JSON_Object *obj = findMacroArea(workingOnCircleBtns ? CIRCLE_SIDES_BUTTONS_NAME : SIDE_BUTTONS_NAME, 8);
 
     index = workingOnCircleBtns ? index : (index - CIRCLE_OBJECTS);
     char json_index[2] = {'\0'};
@@ -545,9 +553,9 @@ void update_general_options(int newVolumeStepValue, boolean newKeepButtonPressed
     }
     if (newKeepButtonPressedValue != hook_info)
     {
+        status = json_object_set_boolean(root_obj, KEEP_MBUTTONDOWN_PRESSED_NAME, newKeepButtonPressedValue);
         if (status == JSONFailure)
         {
-            status = json_object_set_boolean(root_obj, KEEP_MBUTTONDOWN_PRESSED_NAME, newKeepButtonPressedValue);
             callWarningMessageBox(warningMessageBoxTitleEditor, "Failed to change the hold-to-activate preference");
             // JSON_Status doesn't give any additional information on why the operation failed so writing it to log would be useless
         }

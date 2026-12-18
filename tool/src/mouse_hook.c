@@ -1,7 +1,6 @@
 #include "../include/mouse_hook.h"
 #include "../include/window.h"
 #include "../../shared/include/config.h"
-#include <stdio.h>
 
 static boolean showing = FALSE;
 
@@ -10,22 +9,37 @@ LRESULT CALLBACK mouseProc(int nCode, WPARAM wParam, LPARAM lParam)
     boolean keep_pressed = get_hook_info();
     if (nCode == HC_ACTION)
     {
-        if (wParam == WM_MBUTTONDOWN)
+        const MSLLHOOKSTRUCT *ms = (const MSLLHOOKSTRUCT *)lParam; // mouse data
+
+        switch (wParam)
         {
-            if (showing && !keep_pressed)
-                window_hide();
-            else
+        case WM_MBUTTONDOWN:
+            if (keep_pressed)
                 window_show();
+            else
+            {
+                if (showing)
+                    window_hide();
+                else
+                    window_show();
+            }
             showing = !showing;
-            fflush(stdout);
-        }
-        else if (wParam == WM_MBUTTONUP)
-        {
+            return 1;
+
+        case WM_MOUSEMOVE:
+            if (keep_pressed)
+                window_post(WM_APP_WHEEL_MOVE, (WPARAM)(INT_PTR)ms->pt.x, (LPARAM)ms->pt.y);
+            break;
+
+        case WM_MBUTTONUP:
             if (keep_pressed)
             {
-                showing = FALSE;
                 window_hide();
+                window_post(WM_APP_WHEEL_RELEASED, (WPARAM)(INT_PTR)ms->pt.x, (LPARAM)ms->pt.y);
+                showing = !showing;
+                return 1;
             }
+            break;
         }
     }
 

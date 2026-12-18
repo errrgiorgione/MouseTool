@@ -1,6 +1,32 @@
 {
     "tasks": [
         {
+            "label": "resources tool",
+            "type": "shell",
+            "command": "C:\\msys64\\ucrt64\\bin\\windres.exe",
+            "args": [
+                "-I", "shared/include",
+                "-O", "coff",
+                "-i", "tool/tool.rc",
+                "-o", "tool/tool_res.o"
+            ],
+            "options": { "cwd": "${workspaceFolder}" },
+            "problemMatcher": []
+        },
+        {
+            "label": "resources editor",
+            "type": "shell",
+            "command": "C:\\msys64\\ucrt64\\bin\\windres.exe",
+            "args": [
+                "-I", "shared/include",
+                "-O", "coff",
+                "-i", "editor/editor.rc",
+                "-o", "editor/editor_res.o"
+            ],
+            "options": { "cwd": "${workspaceFolder}" },
+            "problemMatcher": []
+        },
+        {
             "type": "cppbuild",
             "label": "build tool",
             "command": "C:\\msys64\\ucrt64\\bin\\gcc.exe",
@@ -17,11 +43,13 @@
                 "${workspaceFolder}\\shared\\src\\logs.c",
                 "${workspaceFolder}\\shared\\src\\ellipse_points.c",
                 "${workspaceFolder}\\shared\\src\\side_button.c",
+                "${workspaceFolder}\\tool\\tool_res.o",
                 "-o",
                 "${workspaceFolder}\\${fileBasenameNoExtension}.exe",
                 "-lgdi32",
                 "-lole32"
             ],
+            "dependsOn": ["resources tool"],
             "options": {
                 "cwd": "${workspaceFolder}"
             },
@@ -50,12 +78,14 @@
                 "${workspaceFolder}\\shared\\src\\logs.c",
                 "${workspaceFolder}\\shared\\src\\ellipse_points.c",
                 "${workspaceFolder}\\shared\\src\\side_button.c",
+                "${workspaceFolder}\\editor\\editor_res.o",
                 "-o",
                 "${workspaceFolder}\\${fileBasenameNoExtension}.exe",
                 "-lgdi32",
                 "-lole32",
                 "-lcomdlg32"
             ],
+            "dependsOn": ["resources editor"],
             "options": {
                 "cwd": "${workspaceFolder}"
             },

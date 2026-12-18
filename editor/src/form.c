@@ -7,6 +7,8 @@
 #include "../../shared/include/config.h"
 #include "../../shared/include/ellipse_points.h"
 #include "../../shared/include/side_button.h"
+#include "../../shared/include/ipc.h"
+#include "../../shared/include/resource.h"
 
 #define MAIN_LABEL_LEN 32
 #define APPLICATION_PATH_TEXT_INPUT_ID 11
@@ -85,10 +87,9 @@ static void keepChanges(char *actualApplicationPath, char *actualIconPath, char 
     }
 
     hasSomethingChanged = TRUE; // this counts if anything for any btn has been modified
-    btnNewConfig[highlighted_side].modified = TRUE;
 
     // if the user modified the volume step value or the hook info, do not flag the button itself as modified and therefore do not color its border as these are general config options
-    if (!(actualVolumeStepNum > 0 || hasHookInfoChanged))
+    if (!(actualVolumeStepNum > 0) || !hasHookInfoChanged)
         btnNewConfig[highlighted_side].modified = TRUE;
 
     snprintf(btnNewConfig[highlighted_side].colour, MAX_PATH, "%s", actualColourText); // this is the only common field in all btns
@@ -583,14 +584,14 @@ static void relocateLayout()
 }
 int create_window(HINSTANCE inst)
 {
-    const char CLASS_NAME[] = "Mouse Tool Configuration Software";
-
     WNDCLASS wc = {0};
     wc.lpfnWndProc = windowProc;
     wc.hInstance = inst;
-    wc.lpszClassName = CLASS_NAME;
+    wc.lpszClassName = EDITOR_CLASS_NAME;
     wc.hCursor = LoadCursor(NULL, IDC_ARROW);
     wc.hbrBackground = (HBRUSH)(COLOR_WINDOW + 1);
+    wc.hIcon = (HICON)LoadImageA(inst, MAKEINTRESOURCEA(IDI_APP), IMAGE_ICON, GetSystemMetrics(SM_CXICON), GetSystemMetrics(SM_CYICON), LR_DEFAULTCOLOR);
+
     RegisterClass(&wc);
 
     // calculate bottom center of screen and window size
@@ -602,7 +603,7 @@ int create_window(HINSTANCE inst)
 
     editorWindow = CreateWindowEx(
         0,
-        CLASS_NAME,
+        EDITOR_CLASS_NAME,
         "Mouse Tool Configuration Software",
         WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX,
         0, 0, window_width, window_height,
@@ -677,7 +678,7 @@ void paint(HWND hwnd)
     const int INCREASE_VOLUME_BUTTON_Y1 = calculateValueFromPercentage(46, FALSE, window_width, window_height); // top-left point's y coord
     border_colour = btnNewConfig[INCREASE_VOLUME_BUTTON_ID].modified ? MODIFIED_OBJ_COLOUR : CLR_INVALID;
     drawSideButton(INCREASE_VOLUME_BUTTON_X1, INCREASE_VOLUME_BUTTON_Y1, INCREASE_VOLUME_BUTTON_X1 + SIDE_BUTTONS_WIDTH, INCREASE_VOLUME_BUTTON_Y1 + SIDE_BUTTONS_HEIGHT,
-                   X_ICON_OFFSET, Y_ICON_OFFSET, (highlighted_side == INCREASE_VOLUME_BUTTON_ID), (increase_volume_region != NULL), hdc, DEFAULT_COLOUR,
+                   X_ICON_OFFSET, Y_ICON_OFFSET, (highlighted_side == INCREASE_VOLUME_BUTTON_ID), (increase_volume_region != NULL), FALSE, hdc, DEFAULT_COLOUR,
                    get_colour(INCREASE_VOLUME_BUTTON_ID), border_colour, get_icon(INCREASE_VOLUME_BUTTON_ID), &increase_volume_region);
 
     // lower volume button
@@ -686,7 +687,7 @@ void paint(HWND hwnd)
     const int LOWER_VOLUME_BUTTON_Y1 = calculateValueFromPercentage(58, FALSE, window_width, window_height); // top-left point's y coord
     border_colour = btnNewConfig[LOWER_VOLUME_BUTTON_ID].modified ? MODIFIED_OBJ_COLOUR : CLR_INVALID;
     drawSideButton(LOWER_VOLUME_BUTTON_X1, LOWER_VOLUME_BUTTON_Y1, LOWER_VOLUME_BUTTON_X1 + SIDE_BUTTONS_WIDTH, LOWER_VOLUME_BUTTON_Y1 + SIDE_BUTTONS_HEIGHT,
-                   X_ICON_OFFSET, Y_ICON_OFFSET, (highlighted_side == LOWER_VOLUME_BUTTON_ID), (lower_volume_region != NULL), hdc, DEFAULT_COLOUR,
+                   X_ICON_OFFSET, Y_ICON_OFFSET, (highlighted_side == LOWER_VOLUME_BUTTON_ID), (lower_volume_region != NULL), FALSE, hdc, DEFAULT_COLOUR,
                    get_colour(LOWER_VOLUME_BUTTON_ID), border_colour, get_icon(LOWER_VOLUME_BUTTON_ID), &lower_volume_region);
 
     // power button
@@ -695,7 +696,7 @@ void paint(HWND hwnd)
     const int POWER_BUTTON_Y1 = calculateValueFromPercentage(46, FALSE, window_width, window_height); // top-left point's y coord
     border_colour = btnNewConfig[POWER_BUTTON_ID].modified ? MODIFIED_OBJ_COLOUR : CLR_INVALID;
     drawSideButton(POWER_BUTTON_X1, POWER_BUTTON_Y1, POWER_BUTTON_X1 + SIDE_BUTTONS_WIDTH, POWER_BUTTON_Y1 + SIDE_BUTTONS_HEIGHT,
-                   X_ICON_OFFSET, Y_ICON_OFFSET, (highlighted_side == POWER_BUTTON_ID), (power_button_region != NULL), hdc, DEFAULT_COLOUR,
+                   X_ICON_OFFSET, Y_ICON_OFFSET, (highlighted_side == POWER_BUTTON_ID), (power_button_region != NULL), FALSE, hdc, DEFAULT_COLOUR,
                    get_colour(POWER_BUTTON_ID), border_colour, get_icon(POWER_BUTTON_ID), &power_button_region);
 
     // keyboard button
@@ -704,7 +705,7 @@ void paint(HWND hwnd)
     const int KEYBOARD_BUTTON_Y1 = calculateValueFromPercentage(58, FALSE, window_width, window_height); // top-left point's y coord
     border_colour = btnNewConfig[KEYBOARD_BUTTON_ID].modified ? MODIFIED_OBJ_COLOUR : CLR_INVALID;
     drawSideButton(KEYBOARD_BUTTON_X1, KEYBOARD_BUTTON_Y1, KEYBOARD_BUTTON_X1 + SIDE_BUTTONS_WIDTH, KEYBOARD_BUTTON_Y1 + SIDE_BUTTONS_HEIGHT,
-                   X_ICON_OFFSET, Y_ICON_OFFSET, (highlighted_side == KEYBOARD_BUTTON_ID), (keyboard_button_region != NULL), hdc, DEFAULT_COLOUR,
+                   X_ICON_OFFSET, Y_ICON_OFFSET, (highlighted_side == KEYBOARD_BUTTON_ID), (keyboard_button_region != NULL), FALSE, hdc, DEFAULT_COLOUR,
                    get_colour(KEYBOARD_BUTTON_ID), border_colour, get_icon(KEYBOARD_BUTTON_ID), &keyboard_button_region);
 
     // mute / unmute volume button
@@ -713,7 +714,7 @@ void paint(HWND hwnd)
     const int MUTE_VOLUME_BUTTON_Y1 = calculateValueFromPercentage(70, FALSE, window_width, window_height); // top-left point's y coord
     border_colour = btnNewConfig[MUTE_VOLUME_BUTTON_ID].modified ? MODIFIED_OBJ_COLOUR : CLR_INVALID;
     drawSideButton(MUTE_VOLUME_BUTTON_X1, MUTE_VOLUME_BUTTON_Y1, MUTE_VOLUME_BUTTON_X1 + SIDE_BUTTONS_WIDTH, MUTE_VOLUME_BUTTON_Y1 + SIDE_BUTTONS_HEIGHT,
-                   X_ICON_OFFSET, Y_ICON_OFFSET, (highlighted_side == MUTE_VOLUME_BUTTON_ID), (mute_volume_region != NULL), hdc, DEFAULT_COLOUR,
+                   X_ICON_OFFSET, Y_ICON_OFFSET, (highlighted_side == MUTE_VOLUME_BUTTON_ID), (mute_volume_region != NULL), FALSE, hdc, DEFAULT_COLOUR,
                    get_colour(MUTE_VOLUME_BUTTON_ID), border_colour, get_icon(MUTE_VOLUME_BUTTON_ID), &mute_volume_region);
 
     EndPaint(hwnd, &window);

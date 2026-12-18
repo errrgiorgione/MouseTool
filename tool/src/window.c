@@ -8,6 +8,10 @@
 #include "../../shared/include/config.h"
 #include "../../shared/include/logs.h"
 #include "../../shared/include/side_button.h"
+#include "../../shared/include/ipc.h"
+#include "../../shared/include/resource.h"
+
+#define WM_APP_SYSTEM_TRAY_ICON_CLICK (WM_APP + 13)
 
 HWND neWindowHwnd = NULL;
 HRGN increase_volume_region = 0, lower_volume_region = 0, power_button_region = 0, keyboard_button_region = 0, mute_volume_region = 0, settings_button_region = 0;
@@ -48,7 +52,6 @@ struct GDIObjectsCoordinates
     int wiy;
 };
 struct GDIObjectsCoordinates GDIOC;
-HPEN hPen;
 
 void paint(HWND);
 static void calculateGDIObjsCoordinates()
@@ -112,6 +115,7 @@ static COLORREF getMutedColour()
         return get_colour(9);
     return get_colour(8);
 }
+
 static void window_layout()
 {
     const int WINDOW_WIDTH_PERCENTUAL = 28, WINDOW_HEIGHT_PERCENTUAL = 36;
@@ -136,7 +140,53 @@ static void window_layout()
     circle_top_side_region = circle_right_side_region = circle_bottom_side_region = circle_left_side_region = 0;
     increase_volume_region = lower_volume_region = power_button_region = keyboard_button_region = mute_volume_region = settings_button_region = 0;
 }
+static void setSystemTrayIcon()
+{
+    NOTIFYICONDATA nid = {0};
 
+    nid.cbSize = sizeof(NOTIFYICONDATA);
+    nid.hWnd = neWindowHwnd;
+    nid.uID = 1;
+
+    nid.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
+
+    nid.uCallbackMessage = WM_APP_SYSTEM_TRAY_ICON_CLICK;
+    nid.hIcon = (HICON)LoadImageA(GetModuleHandle(NULL), MAKEINTRESOURCEA(IDI_APP), IMAGE_ICON, GetSystemMetrics(SM_CXICON), GetSystemMetrics(SM_CYICON), LR_DEFAULTCOLOR);
+
+    strcpy(nid.szTip, "Mouse Tool");
+
+    Shell_NotifyIcon(NIM_ADD, &nid);
+}
+
+static void setHighlightSide(HWND hwnd, int x, int y)
+{
+    TRACKMOUSEEVENT tme = {0};
+    tme.cbSize = sizeof(tme);
+    tme.dwFlags = TME_LEAVE;
+    tme.hwndTrack = hwnd;
+    TrackMouseEvent(&tme);
+
+    if (PtInRegion(increase_volume_region, x, y))
+        highlighted_side = 4;
+    else if (PtInRegion(lower_volume_region, x, y))
+        highlighted_side = 5;
+    else if (PtInRegion(power_button_region, x, y))
+        highlighted_side = 6;
+    else if (PtInRegion(mute_volume_region, x, y))
+        highlighted_side = 8;
+    else if (PtInRegion(keyboard_button_region, x, y))
+        highlighted_side = 7;
+    else if (PtInRegion(circle_bottom_side_region, x, y))
+        highlighted_side = 0;
+    else if (PtInRegion(circle_left_side_region, x, y))
+        highlighted_side = 1;
+    else if (PtInRegion(circle_top_side_region, x, y))
+        highlighted_side = 2;
+    else if (PtInRegion(circle_right_side_region, x, y))
+        highlighted_side = 3;
+    else if (PtInRegion(settings_button_region, x, y))
+        highlighted_side = 10;
+}
 LRESULT CALLBACK windowProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 {
     POINT mouseCoords;
@@ -153,57 +203,10 @@ LRESULT CALLBACK windowProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         window_layout();
         return 0;
     case WM_MOUSEMOVE:
-        // tracking the mouse to get the WM_MOUSELEAVE event, this way we can reset highlighted_side to -1 when necessary
-        TRACKMOUSEEVENT tme = {0};
-        tme.cbSize = sizeof(tme);
-        tme.dwFlags = TME_LEAVE;
-        tme.hwndTrack = hwnd;
-        TrackMouseEvent(&tme);
-
         mouseCoords.x = (LONG)GET_X_LPARAM(lp);
         mouseCoords.y = (LONG)GET_Y_LPARAM(lp);
 
-        if (PtInRegion(increase_volume_region, mouseCoords.x, mouseCoords.y))
-        {
-            highlighted_side = 4;
-        }
-        else if (PtInRegion(lower_volume_region, mouseCoords.x, mouseCoords.y))
-        {
-            highlighted_side = 5;
-        }
-        else if (PtInRegion(power_button_region, mouseCoords.x, mouseCoords.y))
-        {
-            highlighted_side = 6;
-        }
-        else if (PtInRegion(mute_volume_region, mouseCoords.x, mouseCoords.y))
-        {
-            highlighted_side = 8;
-        }
-        else if (PtInRegion(keyboard_button_region, mouseCoords.x, mouseCoords.y))
-        {
-            highlighted_side = 7;
-        }
-        else if (PtInRegion(circle_bottom_side_region, mouseCoords.x, mouseCoords.y))
-        {
-            highlighted_side = 0;
-        }
-        else if (PtInRegion(circle_left_side_region, mouseCoords.x, mouseCoords.y))
-        {
-            highlighted_side = 1;
-        }
-        else if (PtInRegion(circle_top_side_region, mouseCoords.x, mouseCoords.y))
-        {
-            highlighted_side = 2;
-        }
-        else if (PtInRegion(circle_right_side_region, mouseCoords.x, mouseCoords.y))
-        {
-            highlighted_side = 3;
-        }
-        else if (PtInRegion(settings_button_region, mouseCoords.x, mouseCoords.y))
-        {
-            highlighted_side = 10;
-        }
-
+        setHighlightSide(hwnd, mouseCoords.x, mouseCoords.y);
         InvalidateRect(hwnd, NULL, FALSE);
         return 0;
     case WM_MOUSELEAVE:
@@ -238,21 +241,45 @@ LRESULT CALLBACK windowProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         window_hide();
         set_showing(FALSE);
         return 0;
+    case WM_APP_WHEEL_MOVE:
+    {
+        POINT p = {(int)(INT_PTR)wp, (int)lp};
+        ScreenToClient(hwnd, &p);
+        setHighlightSide(hwnd, p.x, p.y);
+        return 0;
+    }
+    case WM_APP_WHEEL_RELEASED:
+        highlighted_side = -1;
+        window_hide();
+        return 0;
+    case WM_APP_RELOAD_JSON:
+        highlighted_side = -1;
+        window_hide();
+        loadAllFieldsConfiguration();
+        return 0;
+    case WM_APP_SYSTEM_TRAY_ICON_CLICK:
+        if (LOWORD(lp) == WM_LBUTTONUP)
+            callEditor();
+        return 0;
     }
 
     return DefWindowProcA(hwnd, msg, wp, lp);
 }
+void window_post(UINT msg, WPARAM wp, LPARAM lp)
+{
+    if (neWindowHwnd)
+        PostMessage(neWindowHwnd, msg, wp, lp);
+}
 
 int window_create(HINSTANCE inst)
 {
-    const char CLASS_NAME[] = "Mouse tool window";
-
     WNDCLASS wc = {0};
 
     wc.lpfnWndProc = windowProc;
     wc.hInstance = inst;
-    wc.lpszClassName = CLASS_NAME;
+    wc.lpszClassName = MOUSE_TOOL_CLASS_NAME;
     wc.hCursor = LoadCursor(NULL, IDC_ARROW);
+    wc.hIcon = (HICON)LoadImageA(inst, MAKEINTRESOURCEA(IDI_APP), IMAGE_ICON, GetSystemMetrics(SM_CXICON), GetSystemMetrics(SM_CYICON), LR_DEFAULTCOLOR);
 
     RegisterClass(&wc);
 
@@ -268,8 +295,8 @@ int window_create(HINSTANCE inst)
     const int window_y_offset = SCREEN_HEIGHT - window_height - BOTTOM_Y_MARGIN;
 
     neWindowHwnd = CreateWindowEx(
-        WS_EX_TOPMOST | WS_EX_LAYERED,
-        CLASS_NAME,
+        WS_EX_TOPMOST | WS_EX_LAYERED | WS_EX_TOOLWINDOW,
+        MOUSE_TOOL_CLASS_NAME,
         "Mouse tool window",
         WS_POPUP,
         window_x_offset, window_y_offset, window_width, window_height,
@@ -286,6 +313,7 @@ int window_create(HINSTANCE inst)
     createEllipseRegions(&ellipses_x_center, &ellipses_y_center, &inner_ellipse_half_width, &inner_ellipse_half_height, &outer_ellipse_half_width, &outer_ellipse_half_height,
                          window_width, window_height, ellipse_sides_points, 16, 22, 30, 41, 10, 0, 0);
     calculateGDIObjsCoordinates();
+    setSystemTrayIcon();
 
     return 0;
 }
@@ -338,12 +366,12 @@ void paint(HWND hwnd)
         SelectObject(mem_hdc, GetStockObject(DC_BRUSH));
         SetDCBrushColor(mem_hdc, c);
 
-        hPen = CreatePen(PS_SOLID, 2, BLACK_COLOUR); // GDI object's border
-        HPEN hOldPen = SelectObject(hdc, hPen);
+        HPEN hPen = CreatePen(PS_SOLID, 2, BLACK_COLOUR); // GDI object's border
+        HPEN hOldPen = SelectObject(mem_hdc, hPen);
 
         Polygon(mem_hdc, ellipse_sides_points[side - 1], NUM_POLYGON_POINTS);
 
-        SelectObject(hdc, hOldPen);
+        SelectObject(mem_hdc, hOldPen);
         DeleteObject(hPen);
 
         if (!circle_sides_regions[side - 1])
@@ -376,42 +404,41 @@ void paint(HWND hwnd)
     // we can use any button as they're all the same size
     const int X_ICON_OFFSET = (int)((GDIOC.ivx2 - GDIOC.ivx1 - ICONS_WIDTH) / 2);
     const int Y_ICON_OFFSET = (int)((GDIOC.ivy2 - GDIOC.ivy1 - ICONS_HEIGHT) / 2);
-    HPEN hPen;
 
     // draw the increase volume button
     const int INCREASE_VOLUME_BUTTON_ID = 4;
     drawSideButton(GDIOC.ivx1, GDIOC.ivy1, GDIOC.ivx2, GDIOC.ivy2, X_ICON_OFFSET, Y_ICON_OFFSET,
-                   (highlighted_side == INCREASE_VOLUME_BUTTON_ID), (increase_volume_region != NULL), mem_hdc, DEFAULT_COLOUR, get_colour(INCREASE_VOLUME_BUTTON_ID),
+                   (highlighted_side == INCREASE_VOLUME_BUTTON_ID), (increase_volume_region != NULL), TRUE, mem_hdc, DEFAULT_COLOUR, get_colour(INCREASE_VOLUME_BUTTON_ID),
                    CLR_INVALID, get_icon(INCREASE_VOLUME_BUTTON_ID), &increase_volume_region);
 
     // draw the lower volume button
     const int LOWER_VOLUME_BUTTON_ID = 5;
     drawSideButton(GDIOC.lvx1, GDIOC.lvy1, GDIOC.lvx2, GDIOC.lvy2, X_ICON_OFFSET, Y_ICON_OFFSET,
-                   (highlighted_side == LOWER_VOLUME_BUTTON_ID), (lower_volume_region != NULL), mem_hdc, DEFAULT_COLOUR, get_colour(LOWER_VOLUME_BUTTON_ID),
+                   (highlighted_side == LOWER_VOLUME_BUTTON_ID), (lower_volume_region != NULL), TRUE, mem_hdc, DEFAULT_COLOUR, get_colour(LOWER_VOLUME_BUTTON_ID),
                    CLR_INVALID, get_icon(LOWER_VOLUME_BUTTON_ID), &lower_volume_region);
 
     // draw the power button
     const int POWER_BUTTON_ID = 6;
     drawSideButton(GDIOC.pbx1, GDIOC.pby1, GDIOC.pbx2, GDIOC.pby2, X_ICON_OFFSET, Y_ICON_OFFSET,
-                   (highlighted_side == POWER_BUTTON_ID), (power_button_region != NULL), mem_hdc, DEFAULT_COLOUR, get_colour(POWER_BUTTON_ID),
+                   (highlighted_side == POWER_BUTTON_ID), (power_button_region != NULL), TRUE, mem_hdc, DEFAULT_COLOUR, get_colour(POWER_BUTTON_ID),
                    CLR_INVALID, get_icon(POWER_BUTTON_ID), &power_button_region);
 
     // draw the keyboard button
     const int KEYBOARD_BUTTON_ID = 7;
     drawSideButton(GDIOC.kbx1, GDIOC.kby1, GDIOC.kbx2, GDIOC.kby2, X_ICON_OFFSET, Y_ICON_OFFSET,
-                   (highlighted_side == KEYBOARD_BUTTON_ID), (keyboard_button_region != NULL), mem_hdc, DEFAULT_COLOUR, get_colour(KEYBOARD_BUTTON_ID),
+                   (highlighted_side == KEYBOARD_BUTTON_ID), (keyboard_button_region != NULL), TRUE, mem_hdc, DEFAULT_COLOUR, get_colour(KEYBOARD_BUTTON_ID),
                    CLR_INVALID, get_icon(KEYBOARD_BUTTON_ID), &keyboard_button_region);
 
     // draw the mute volume button
     const int MUTE_VOLUME_BUTTON_ID = 8; // ID 9 is also occupied by the other icon and colour of this button (volume muted / unmuted)
     drawSideButton(GDIOC.mvx1, GDIOC.mvy1, GDIOC.mvx2, GDIOC.mvy2, X_ICON_OFFSET, Y_ICON_OFFSET,
-                   (highlighted_side == MUTE_VOLUME_BUTTON_ID), (mute_volume_region != NULL), mem_hdc, DEFAULT_COLOUR, getMutedColour(),
+                   (highlighted_side == MUTE_VOLUME_BUTTON_ID), (mute_volume_region != NULL), TRUE, mem_hdc, DEFAULT_COLOUR, getMutedColour(),
                    CLR_INVALID, getMutedIcon(), &mute_volume_region);
 
     // draw the settings button
     const int SETTINGS_BUTTON_ID = 10;
     drawSideButton(GDIOC.sbx1, GDIOC.sby1, GDIOC.sbx2, GDIOC.sby2, X_ICON_OFFSET, Y_ICON_OFFSET,
-                   (highlighted_side == SETTINGS_BUTTON_ID), (settings_button_region != NULL), mem_hdc, DEFAULT_COLOUR, get_colour(SETTINGS_BUTTON_ID),
+                   (highlighted_side == SETTINGS_BUTTON_ID), (settings_button_region != NULL), TRUE, mem_hdc, DEFAULT_COLOUR, get_colour(SETTINGS_BUTTON_ID),
                    CLR_INVALID, get_icon(SETTINGS_BUTTON_ID), &settings_button_region);
 
     // warning icon
@@ -420,8 +447,6 @@ void paint(HWND hwnd)
         const int WARNING_ICON_ID = TOTAL_OBJECTS - 1;
         DrawIcon(mem_hdc, GDIOC.wix, GDIOC.wiy, get_icon(WARNING_ICON_ID));
     }
-
-    DeleteObject(hPen); // delete the custom HPEN made for the borders
 
     // copy the buffer to the real window
     BitBlt(hdc, 0, 0, width, height, mem_hdc, 0, 0, SRCCOPY);
