@@ -244,7 +244,9 @@ int load_icons()
         }
         else
         {
-            icon = LoadImage(GetModuleHandle(NULL), path, IMAGE_ICON, ICONS_WIDTH, ICONS_HEIGHT, LR_LOADFROMFILE);
+            char absoluteIconPath[MAX_PATH];
+            getAbsPath(path, absoluteIconPath);
+            icon = LoadImage(GetModuleHandle(NULL), absoluteIconPath, IMAGE_ICON, ICONS_WIDTH, ICONS_HEIGHT, LR_LOADFROMFILE);
         }
 
         if (!icon)
