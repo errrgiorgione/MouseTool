@@ -45,7 +45,7 @@ HRGN increase_volume_region = 0, lower_volume_region = 0, power_button_region = 
 short int highlighted_side = 0; // 0 = bottom, 1 = left, 2 = top, 3 = right, 4 = increase volume button, 5 = lower volume button, 6 = power button, 7 = keyboard button, 8/9 = mute / unmute volume button, 10 = settings button
 char buttons_names[TOTAL_OBJECTS - 1][MAIN_LABEL_LEN] = {"Bottom shortcut", "Left shortcut", "Top shortcut", "Right shortcut", "Increase volume button", "Lower volume button", "Power button", "Keyboard button", "Toggle mute button"};
 
-boolean workingOnCircleBtns = TRUE, hasSomethingChanged = FALSE, loadedHookInfoValue = FALSE; // loadedHookInfoValue needs to be assigned with load_hook_info() in window_create()
+boolean workingOnCircleBtns = TRUE, hasSomethingChanged = FALSE;
 
 void paint(HWND);
 static void calculateWindowLayout(void);
@@ -58,41 +58,30 @@ static void formatColourStr(char *buffer, COLORREF colour)
 
 static void keepChanges(char *actualApplicationPath, char *actualIconPath, char *actualColourText, int actualVolumeStepNum, boolean hasHookInfoChanged)
 {
-    /*
-    Regardless of what field was changed, now the modified field in the SlotBtns structure is set to true which means at the next reload of the same side
-    the script will use the struct to find the data of the button.
-    As the structure is initialized at 0 in update_config.c, we are now setting all the fields to their values so that at the next reload of the side the script will
-    actually know what to display
-    */
-    if (workingOnCircleBtns) // side btns don't have these fields
+    // user modified a General Config option
+    if (actualVolumeStepNum > 0)
     {
-        snprintf(btnNewConfig[highlighted_side].application_path, MAX_PATH, "%s", actualApplicationPath);
-        snprintf(btnNewConfig[highlighted_side].icon_path, MAX_PATH, "%s", actualIconPath);
-    }
-    else if (!workingOnCircleBtns && (highlighted_side == 4 || highlighted_side == 5) && actualVolumeStepNum > 0)
-    {
-        // first we need to make sure that the button pressed is a side btn
-        // then we need to check the side btn pressed was either the increase volume or lower volume btn, as they are the only two that can change this value
-        // then we need to check if the user actually modified this value or if they just modified the background colour
         newGeneralConfig.modified = TRUE;
         newGeneralConfig.volume_change_step_value = actualVolumeStepNum;
     }
-
-    if (hasHookInfoChanged) // regardless of what the highlighted side is
+    else if (hasHookInfoChanged)
     {
         newGeneralConfig.modified = TRUE;
-        boolean newValue = !loadedHookInfoValue;
-        newGeneralConfig.keep_mbuttondown_pressed = newValue;
-        loadedHookInfoValue = newValue;
+        newGeneralConfig.keep_mbuttondown_pressed = !newGeneralConfig.keep_mbuttondown_pressed;
     }
-
-    hasSomethingChanged = TRUE; // this counts if anything for any btn has been modified
-
-    // if the user modified the volume step value or the hook info, do not flag the button itself as modified and therefore do not color its border as these are general config options
-    if (!(actualVolumeStepNum > 0) || !hasHookInfoChanged)
+    // user modified btns' config options
+    else
+    {
+        if (workingOnCircleBtns) // side btns don't have these fields
+        {
+            snprintf(btnNewConfig[highlighted_side].application_path, MAX_PATH, "%s", actualApplicationPath);
+            snprintf(btnNewConfig[highlighted_side].icon_path, MAX_PATH, "%s", actualIconPath);
+        }
+        // these are the common fields for all btns
+        snprintf(btnNewConfig[highlighted_side].colour, MAX_PATH, "%s", actualColourText);
         btnNewConfig[highlighted_side].modified = TRUE;
-
-    snprintf(btnNewConfig[highlighted_side].colour, MAX_PATH, "%s", actualColourText); // this is the only common field in all btns
+    }
+    hasSomethingChanged = TRUE;
 }
 static void checkForChanges()
 {
@@ -108,11 +97,12 @@ static void checkForChanges()
         // this is reserved ONLY for increase volume and lower volume btns, as they are the only btns with this field
         GetWindowText(volumeStepTextInput, actualVolumeStepStr, 8);
         actualVolumeStepNum = atoi(actualVolumeStepStr);
+        actualVolumeStepNum = actualVolumeStepNum == newGeneralConfig.volume_change_step_value ? -1 : actualVolumeStepNum;
     }
 
     GetWindowText(colourTextInput, actualColourText, RGB_STR_SIZE);                                                   // this is the only common field in all btns
     boolean actual_keep_mouse_wheel_pressed_value = IsDlgButtonChecked(editorWindow, KEEP_WHEEL_PRESSED_CHECKBOX_ID); // this option does not depend on any btn so it always gets checked
-    boolean hasHookInfoChanged = actual_keep_mouse_wheel_pressed_value != loadedHookInfoValue ? TRUE : FALSE;
+    boolean hasHookInfoChanged = actual_keep_mouse_wheel_pressed_value != newGeneralConfig.keep_mbuttondown_pressed ? TRUE : FALSE;
 
     char savedColour[RGB_STR_SIZE]; // the colour str saved in the JSON file
     formatColourStr(savedColour, get_colour(highlighted_side));
@@ -120,7 +110,7 @@ static void checkForChanges()
     if (strcmp(actualApplicationPath, get_application_path(highlighted_side)) ||
         strcmp(actualIconPath, get_icon_path(highlighted_side)) ||
         strcmp(actualColourText, savedColour) ||
-        (actualVolumeStepNum != get_volume_change_step() && actualVolumeStepNum > 0) ||
+        actualVolumeStepNum > 0 ||
         hasHookInfoChanged)
         keepChanges(actualApplicationPath, actualIconPath, actualColourText, actualVolumeStepNum, hasHookInfoChanged);
 }
@@ -242,7 +232,7 @@ static void createFields()
         (HMENU)KEEP_WHEEL_PRESSED_CHECKBOX_ID,
         GetModuleHandle(NULL),
         NULL);
-    if (loadedHookInfoValue)
+    if (newGeneralConfig.keep_mbuttondown_pressed)
         CheckDlgButton(editorWindow, KEEP_WHEEL_PRESSED_CHECKBOX_ID, BST_CHECKED);
 
     // Save buttons
@@ -615,9 +605,7 @@ int create_window(HINSTANCE inst)
         return 1;
 
     // assignment of real saved values in the JSON file to local variables
-    // loadedHookInfoValue is needed in the creation of the checkbox in createFields() so it needs to be assigned before that function runs
-    loadedHookInfoValue = get_hook_info();
-    newGeneralConfig.keep_mbuttondown_pressed = loadedHookInfoValue;
+    newGeneralConfig.keep_mbuttondown_pressed = get_hook_info();
     newGeneralConfig.volume_change_step_value = get_volume_change_step();
     // calculate measures needed to draw the elements
     calculateWindowLayout();
@@ -678,8 +666,8 @@ void paint(HWND hwnd)
     const int INCREASE_VOLUME_BUTTON_Y1 = calculateValueFromPercentage(46, FALSE, window_width, window_height); // top-left point's y coord
     border_colour = btnNewConfig[INCREASE_VOLUME_BUTTON_ID].modified ? MODIFIED_OBJ_COLOUR : CLR_INVALID;
     drawSideButton(INCREASE_VOLUME_BUTTON_X1, INCREASE_VOLUME_BUTTON_Y1, INCREASE_VOLUME_BUTTON_X1 + SIDE_BUTTONS_WIDTH, INCREASE_VOLUME_BUTTON_Y1 + SIDE_BUTTONS_HEIGHT,
-                   X_ICON_OFFSET, Y_ICON_OFFSET, (highlighted_side == INCREASE_VOLUME_BUTTON_ID), (increase_volume_region != NULL), FALSE, hdc, DEFAULT_COLOUR,
-                   get_colour(INCREASE_VOLUME_BUTTON_ID), border_colour, get_icon(INCREASE_VOLUME_BUTTON_ID), &increase_volume_region);
+                   X_ICON_OFFSET, Y_ICON_OFFSET, (highlighted_side == INCREASE_VOLUME_BUTTON_ID), (increase_volume_region != NULL), btnNewConfig[INCREASE_VOLUME_BUTTON_ID].modified,
+                   hdc, DEFAULT_COLOUR, get_colour(INCREASE_VOLUME_BUTTON_ID), border_colour, get_icon(INCREASE_VOLUME_BUTTON_ID), &increase_volume_region);
 
     // lower volume button
     const int LOWER_VOLUME_BUTTON_ID = 5;
@@ -687,8 +675,8 @@ void paint(HWND hwnd)
     const int LOWER_VOLUME_BUTTON_Y1 = calculateValueFromPercentage(58, FALSE, window_width, window_height); // top-left point's y coord
     border_colour = btnNewConfig[LOWER_VOLUME_BUTTON_ID].modified ? MODIFIED_OBJ_COLOUR : CLR_INVALID;
     drawSideButton(LOWER_VOLUME_BUTTON_X1, LOWER_VOLUME_BUTTON_Y1, LOWER_VOLUME_BUTTON_X1 + SIDE_BUTTONS_WIDTH, LOWER_VOLUME_BUTTON_Y1 + SIDE_BUTTONS_HEIGHT,
-                   X_ICON_OFFSET, Y_ICON_OFFSET, (highlighted_side == LOWER_VOLUME_BUTTON_ID), (lower_volume_region != NULL), FALSE, hdc, DEFAULT_COLOUR,
-                   get_colour(LOWER_VOLUME_BUTTON_ID), border_colour, get_icon(LOWER_VOLUME_BUTTON_ID), &lower_volume_region);
+                   X_ICON_OFFSET, Y_ICON_OFFSET, (highlighted_side == LOWER_VOLUME_BUTTON_ID), (lower_volume_region != NULL), btnNewConfig[LOWER_VOLUME_BUTTON_ID].modified,
+                   hdc, DEFAULT_COLOUR, get_colour(LOWER_VOLUME_BUTTON_ID), border_colour, get_icon(LOWER_VOLUME_BUTTON_ID), &lower_volume_region);
 
     // power button
     const int POWER_BUTTON_ID = 6;
@@ -696,8 +684,8 @@ void paint(HWND hwnd)
     const int POWER_BUTTON_Y1 = calculateValueFromPercentage(46, FALSE, window_width, window_height); // top-left point's y coord
     border_colour = btnNewConfig[POWER_BUTTON_ID].modified ? MODIFIED_OBJ_COLOUR : CLR_INVALID;
     drawSideButton(POWER_BUTTON_X1, POWER_BUTTON_Y1, POWER_BUTTON_X1 + SIDE_BUTTONS_WIDTH, POWER_BUTTON_Y1 + SIDE_BUTTONS_HEIGHT,
-                   X_ICON_OFFSET, Y_ICON_OFFSET, (highlighted_side == POWER_BUTTON_ID), (power_button_region != NULL), FALSE, hdc, DEFAULT_COLOUR,
-                   get_colour(POWER_BUTTON_ID), border_colour, get_icon(POWER_BUTTON_ID), &power_button_region);
+                   X_ICON_OFFSET, Y_ICON_OFFSET, (highlighted_side == POWER_BUTTON_ID), (power_button_region != NULL), btnNewConfig[POWER_BUTTON_ID].modified,
+                   hdc, DEFAULT_COLOUR, get_colour(POWER_BUTTON_ID), border_colour, get_icon(POWER_BUTTON_ID), &power_button_region);
 
     // keyboard button
     const int KEYBOARD_BUTTON_ID = 7;
@@ -705,8 +693,8 @@ void paint(HWND hwnd)
     const int KEYBOARD_BUTTON_Y1 = calculateValueFromPercentage(58, FALSE, window_width, window_height); // top-left point's y coord
     border_colour = btnNewConfig[KEYBOARD_BUTTON_ID].modified ? MODIFIED_OBJ_COLOUR : CLR_INVALID;
     drawSideButton(KEYBOARD_BUTTON_X1, KEYBOARD_BUTTON_Y1, KEYBOARD_BUTTON_X1 + SIDE_BUTTONS_WIDTH, KEYBOARD_BUTTON_Y1 + SIDE_BUTTONS_HEIGHT,
-                   X_ICON_OFFSET, Y_ICON_OFFSET, (highlighted_side == KEYBOARD_BUTTON_ID), (keyboard_button_region != NULL), FALSE, hdc, DEFAULT_COLOUR,
-                   get_colour(KEYBOARD_BUTTON_ID), border_colour, get_icon(KEYBOARD_BUTTON_ID), &keyboard_button_region);
+                   X_ICON_OFFSET, Y_ICON_OFFSET, (highlighted_side == KEYBOARD_BUTTON_ID), (keyboard_button_region != NULL), btnNewConfig[KEYBOARD_BUTTON_ID].modified,
+                   hdc, DEFAULT_COLOUR, get_colour(KEYBOARD_BUTTON_ID), border_colour, get_icon(KEYBOARD_BUTTON_ID), &keyboard_button_region);
 
     // mute / unmute volume button
     const int MUTE_VOLUME_BUTTON_ID = 8;                                                                    // ID 9 is also occupied by the other icon and colour of this button (volume muted / unmuted)
@@ -714,8 +702,8 @@ void paint(HWND hwnd)
     const int MUTE_VOLUME_BUTTON_Y1 = calculateValueFromPercentage(70, FALSE, window_width, window_height); // top-left point's y coord
     border_colour = btnNewConfig[MUTE_VOLUME_BUTTON_ID].modified ? MODIFIED_OBJ_COLOUR : CLR_INVALID;
     drawSideButton(MUTE_VOLUME_BUTTON_X1, MUTE_VOLUME_BUTTON_Y1, MUTE_VOLUME_BUTTON_X1 + SIDE_BUTTONS_WIDTH, MUTE_VOLUME_BUTTON_Y1 + SIDE_BUTTONS_HEIGHT,
-                   X_ICON_OFFSET, Y_ICON_OFFSET, (highlighted_side == MUTE_VOLUME_BUTTON_ID), (mute_volume_region != NULL), FALSE, hdc, DEFAULT_COLOUR,
-                   get_colour(MUTE_VOLUME_BUTTON_ID), border_colour, get_icon(MUTE_VOLUME_BUTTON_ID), &mute_volume_region);
+                   X_ICON_OFFSET, Y_ICON_OFFSET, (highlighted_side == MUTE_VOLUME_BUTTON_ID), (mute_volume_region != NULL), btnNewConfig[MUTE_VOLUME_BUTTON_ID].modified,
+                   hdc, DEFAULT_COLOUR, get_colour(MUTE_VOLUME_BUTTON_ID), border_colour, get_icon(MUTE_VOLUME_BUTTON_ID), &mute_volume_region);
 
     EndPaint(hwnd, &window);
 }

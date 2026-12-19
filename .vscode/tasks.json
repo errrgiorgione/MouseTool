@@ -33,7 +33,7 @@
             "args": [
                 "-fdiagnostics-color=always",
                 "-g",
-                "${file}",
+                "${workspaceFolder}\\tool\\src\\Mouse_Tool.c",
                 "${workspaceFolder}\\tool\\src\\mouse_hook.c",
                 "${workspaceFolder}\\tool\\src\\window.c",
                 "${workspaceFolder}\\tool\\src\\launcher.c",
@@ -45,9 +45,10 @@
                 "${workspaceFolder}\\shared\\src\\side_button.c",
                 "${workspaceFolder}\\tool\\tool_res.o",
                 "-o",
-                "${workspaceFolder}\\${fileBasenameNoExtension}.exe",
+                "${workspaceFolder}\\Mouse_Tool.exe",
                 "-lgdi32",
-                "-lole32"
+                "-lole32",
+                "-mwindows"
             ],
             "dependsOn": ["resources tool"],
             "options": {
@@ -69,7 +70,7 @@
             "args": [
                 "-fdiagnostics-color=always",
                 "-g",
-                "${file}",
+                "${workspaceFolder}\\editor\\src\\Editor.c",
                 "${workspaceFolder}\\editor\\src\\form.c",
                 "${workspaceFolder}\\editor\\src\\update_config.c",
                 "${workspaceFolder}\\editor\\src\\tools.c",
@@ -80,10 +81,11 @@
                 "${workspaceFolder}\\shared\\src\\side_button.c",
                 "${workspaceFolder}\\editor\\editor_res.o",
                 "-o",
-                "${workspaceFolder}\\${fileBasenameNoExtension}.exe",
+                "${workspaceFolder}\\Editor.exe",
                 "-lgdi32",
                 "-lole32",
-                "-lcomdlg32"
+                "-lcomdlg32",
+                "-mwindows"
             ],
             "dependsOn": ["resources editor"],
             "options": {
