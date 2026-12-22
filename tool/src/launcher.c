@@ -13,7 +13,7 @@ static void spawnChildProcess(char path[])
 
     if (!(strcmp(path, "")))
     {
-        snprintf(logMessage, LEN_LOG_MESSAGES, "%s", warningLogMessages[7]);
+        snprintf(logMessage, LEN_LOG_MESSAGES, "%s", warningLogMessages[8]);
         writeLogToFile(logMessage);
         callWarningMessageBox(warningMessageBoxTitleTool, warningMessage);
         return;
@@ -29,7 +29,7 @@ static void spawnChildProcess(char path[])
     int value = ShellExecuteExA(&sei);
     if (!value)
     {
-        snprintf(logMessage, LEN_LOG_MESSAGES, "%s %lu\n", warningLogMessages[8], GetLastError());
+        snprintf(logMessage, LEN_LOG_MESSAGES, "%s %lu\n", warningLogMessages[9], GetLastError());
         writeLogToFile(logMessage);
         callWarningMessageBox(warningMessageBoxTitleTool, warningMessage);
     }
@@ -44,7 +44,7 @@ static int getPrivileges(void)
     int result_code = OpenProcessToken(GetCurrentProcess(), TOKEN_ADJUST_PRIVILEGES | TOKEN_QUERY, &hToken);
     if (!result_code)
     {
-        snprintf(logMessage, LEN_LOG_MESSAGES, "%s %d. Checkpoint 0\n", warningLogMessages[9], GetLastError());
+        snprintf(logMessage, LEN_LOG_MESSAGES, "%s %d. Checkpoint 0\n", warningLogMessages[10], GetLastError());
         writeLogToFile(logMessage);
         return 1;
     }
@@ -52,7 +52,7 @@ static int getPrivileges(void)
     result_code = LookupPrivilegeValue(NULL, SE_SHUTDOWN_NAME, &luid);
     if (!result_code)
     {
-        snprintf(logMessage, LEN_LOG_MESSAGES, "%s %d. Checkpoint 1\n", warningLogMessages[9], GetLastError());
+        snprintf(logMessage, LEN_LOG_MESSAGES, "%s %d. Checkpoint 1\n", warningLogMessages[10], GetLastError());
         writeLogToFile(logMessage);
         return 1;
     }
@@ -64,7 +64,7 @@ static int getPrivileges(void)
     result_code = AdjustTokenPrivileges(hToken, FALSE, &tp, sizeof(TOKEN_PRIVILEGES), NULL, NULL);
     if (!result_code)
     {
-        snprintf(logMessage, LEN_LOG_MESSAGES, "%s %d. Checkpoint 2\n", warningLogMessages[9], GetLastError());
+        snprintf(logMessage, LEN_LOG_MESSAGES, "%s %d. Checkpoint 2\n", warningLogMessages[10], GetLastError());
         writeLogToFile(logMessage);
         return 1;
     }
@@ -127,5 +127,8 @@ void powerButtonAction()
         callWarningMessageBox(warningMessageBoxTitleTool, "Failed to shut down the device.");
         return;
     }
-    ExitWindowsEx(EWX_POWEROFF, SHTDN_REASON_MAJOR_OTHER);
+    if (get_power_button_action())
+        ExitWindowsEx(EWX_POWEROFF, SHTDN_REASON_MAJOR_OTHER);
+    else
+        ExitWindowsEx(EWX_REBOOT, SHTDN_REASON_MAJOR_OTHER);
 }

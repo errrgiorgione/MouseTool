@@ -17,6 +17,8 @@ typedef struct
 {
     int volume_change_step_value;
     boolean keep_mbuttondown_pressed;
+    boolean power_button_poweroff;
+    boolean power_button_single_click;
     boolean modified;
 } GeneralConfigOptions; // to add turn off / reset option
 

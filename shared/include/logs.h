@@ -3,7 +3,7 @@
 
 #define LEN_LOG_MESSAGES 128
 #define NUM_ERROR_LOG_MESSAGES 4
-#define NUM_WARNING_LOG_MESSAGES 14
+#define NUM_WARNING_LOG_MESSAGES 16
 
 static char warningMessageBoxTitleTool[] = "Mouse tool warning";
 static char warningMessageBoxTitleEditor[] = "Editor warning";
@@ -18,6 +18,7 @@ static char warningLogMessages[NUM_WARNING_LOG_MESSAGES][LEN_LOG_MESSAGES] = {
     "[WARNING] Hover background colour failed to load. ObjId:",
     "[WARNING] Hook customization setting failed to load\n",
     "[WARNING] Volume change value failed to load\n",
+    "[WARNING] Power / Restart button setting failed to load\n",
     "[WARNING] App was not loaded. ObjID:",
 
     "[WARNING] File picker failure. Error:",
@@ -30,7 +31,9 @@ static char warningLogMessages[NUM_WARNING_LOG_MESSAGES][LEN_LOG_MESSAGES] = {
     "[WARNING] Failed to read volume level. Error:",
     "[WARNING] Failed to read mute state. Error:",
     "[WARNING] Failed to change volume. Error:",
-    "[WARNING] Failed to change mute state. Error:"};
+    "[WARNING] Failed to change mute state. Error:",
+
+    "[WARNING] Failed to retrieve battery's information. Error:"};
 
 void isLogFileUsable(void);
 void openLogsFile(void);

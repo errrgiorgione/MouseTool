@@ -17,6 +17,7 @@ FROM 11 TO 20 THEY ARE WARNINGS
 13 = same as WARNING CODE 11 but applied to the hook customization setting
 14 = same as WARNING CODE 11 but applied to change volume step
 15 = same as WARNING CODE 11 but applied to applications that are supposed to run after W_LBUTTONDOWN
+16 = same as WARNING CODE 11 but applied to the power / restart button's action
 */
 
 #define LOG_FILE_PATH "data\\logs.txt"

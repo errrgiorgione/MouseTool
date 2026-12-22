@@ -15,6 +15,14 @@
 #define COLOUR_NAME "colour"
 #define VOLUME_CHANGE_NAME "volume_change_value"
 #define KEEP_MBUTTONDOWN_PRESSED_NAME "keep_mbuttondown_pressed"
+#define POWER_BUTTON_ACTION_CONFIG_NAME "power_button_action"
+#define POWER_BUTTON_TRIGGER_CONFIG_NAME "power_button_click_trigger"
+#define BATTERY_ICONS_ARRAY_NAME "battery_icons_path"
+
+#define POWERBTN_TURNOFF_STRING_VALUE "poweroff"
+#define POWERBTN_RESTART_STRING_VALUE "restart"
+#define POWERBTN_SINGLE_CLICK_STRING_VALUE "single"
+#define POWERBTN_DOUBLE_CLICK_STRING_VALUE "double"
 
 static char logMessage[LEN_LOG_MESSAGES] = {0};
 static char applications_path[4][MAX_PATH] = {0};
@@ -26,6 +34,9 @@ static JSON_Value *root = 0;
 static char json_path[MAX_PATH];
 static JSON_Object *root_obj = 0;
 static int volume_step = 0;
+static boolean powerbtn_turnoff_action = TRUE; // TRUE = power off, FALSE = restart
+static boolean powerbtn_single_click = TRUE;   // TRUE = single click, FALSE = double click
+static HICON battery_state_icons[BATTERY_ICONS];
 
 static boolean isExeFile(const char *path)
 {
@@ -165,7 +176,7 @@ int load_applications_path()
         JSON_Object *app = json_object_get_object(circle_obj, json_index);
         if (!app)
         {
-            snprintf(logMessage, LEN_LOG_MESSAGES, "%s %d. Checkpoint 0\n", warningLogMessages[4], i);
+            snprintf(logMessage, LEN_LOG_MESSAGES, "%s %d. Checkpoint 0\n", warningLogMessages[5], i);
             writeLogToFile(logMessage);
             setWarningFlag(TRUE);
             continue;
@@ -174,7 +185,7 @@ int load_applications_path()
         const char *path = json_object_get_string(app, APPLICATION_PATH_NAME);
         if (!path)
         {
-            snprintf(logMessage, LEN_LOG_MESSAGES, "%s %d. Checkpoint 1\n", warningLogMessages[4], i);
+            snprintf(logMessage, LEN_LOG_MESSAGES, "%s %d. Checkpoint 1\n", warningLogMessages[5], i);
             writeLogToFile(logMessage);
             setWarningFlag(TRUE);
             continue;
@@ -244,8 +255,9 @@ int load_icons()
         }
         else
         {
-            char absoluteIconPath[MAX_PATH];
-            getAbsPath(path, absoluteIconPath);
+            char absoluteIconPath[MAX_PATH], path_temp[MAX_PATH];
+            strcpy(path_temp, path);
+            getAbsPath(path_temp, absoluteIconPath);
             icon = LoadImage(GetModuleHandle(NULL), absoluteIconPath, IMAGE_ICON, ICONS_WIDTH, ICONS_HEIGHT, LR_LOADFROMFILE);
         }
 
@@ -302,6 +314,27 @@ int load_icons()
     getAbsPath(WARNING_ICON_PATH, absWarningIconPath);
     loaded_icons[TOTAL_OBJECTS - 1] = LoadImage(GetModuleHandle(NULL), absWarningIconPath, IMAGE_ICON, ICONS_WIDTH, ICONS_HEIGHT, LR_LOADFROMFILE);
 
+    // load battery icons
+    JSON_Array *icons_array = json_object_get_array(root_obj, BATTERY_ICONS_ARRAY_NAME);
+    int count = json_array_get_count(icons_array);
+    for (int i = 0; i < count; i++)
+    {
+        char batteryIconAbsPath[MAX_PATH];
+        const char *icon_path = json_array_get_string(icons_array, i);
+        getAbsPath(icon_path, batteryIconAbsPath);
+
+        HICON icon = LoadImage(GetModuleHandle(NULL), batteryIconAbsPath, IMAGE_ICON, ICONS_WIDTH, ICONS_HEIGHT, LR_LOADFROMFILE);
+        if (!icon)
+        {
+            battery_state_icons[i] = NULL;
+            snprintf(logMessage, LEN_LOG_MESSAGES, "%s %d. Checkpoint 4\n", warningLogMessages[0], i);
+            writeLogToFile(logMessage);
+            setWarningFlag(TRUE);
+            continue;
+        }
+        battery_state_icons[i] = icon;
+    }
+
     return 0;
 }
 char *get_icon_path(int index)
@@ -312,6 +345,10 @@ char *get_icon_path(int index)
 HICON get_icon(int index)
 {
     return loaded_icons[index];
+}
+HICON get_battery_icon(int index)
+{
+    return battery_state_icons[index];
 }
 int load_colours()
 {
@@ -426,7 +463,6 @@ COLORREF get_colour(int index)
 int load_hook_info()
 {
     // If this value can't be loaded, the tool will assume it to be false. The tool will keep running and the user will be notified.
-
     int value = json_object_get_boolean(root_obj, KEEP_MBUTTONDOWN_PRESSED_NAME);
 
     if (value == -1)
@@ -441,6 +477,45 @@ int load_hook_info()
 boolean get_hook_info()
 {
     return hook_info;
+}
+int load_power_button_info()
+{
+    /*
+    If this value can't be loaded, the tool will assume it to be POWERBTN_TURNOFF_STRING_VALUE. The tool will keep running and the user will be notified.
+    Also, if the value is unexpected (not POWERBTN_TURNOFF_STRING_VALUE nor POWERBTN_RESTART_STRING_VALUE) then assume it to be POWERBTN_TURNOFF_STRING_VALUE
+    The value is converted in boolean as it's easier to use than strings. The question the boolean answer is: does the button turn the computer off? If not, it restarts it
+    */
+    const char *actionValue = json_object_get_string(root_obj, POWER_BUTTON_ACTION_CONFIG_NAME);
+    if (actionValue == NULL || (strcmp(actionValue, POWERBTN_TURNOFF_STRING_VALUE) && strcmp(actionValue, POWERBTN_RESTART_STRING_VALUE)))
+    {
+        powerbtn_turnoff_action = TRUE;
+        return 16;
+    }
+
+    powerbtn_turnoff_action = !strcmp(actionValue, POWERBTN_TURNOFF_STRING_VALUE) ? TRUE : FALSE;
+
+    /*
+    Now retrieve the other value about this button. This indicates if the user must click once or twice (as security feature) to trigger the power button's action.
+    If the value is unexpected (not POWERBTN_SINGLE_CLICK_STRING_VALUE nor POWERBTN_DOUBLE_CLICK_STRING_VALUE) then assume it to be POWERBTN_SINGLE_CLICK_STRING_VALUE.
+    This value is converted to boolean as well as it's easier to use than strings. The question the boolean answer is: does the user need to click one to run the action?
+    */
+    const char *triggerValue = json_object_get_string(root_obj, POWER_BUTTON_TRIGGER_CONFIG_NAME);
+    if (triggerValue == NULL || (strcmp(triggerValue, POWERBTN_SINGLE_CLICK_STRING_VALUE) && strcmp(triggerValue, POWERBTN_DOUBLE_CLICK_STRING_VALUE)))
+    {
+        powerbtn_single_click = TRUE;
+        return 16;
+    }
+
+    powerbtn_single_click = !strcmp(triggerValue, POWERBTN_SINGLE_CLICK_STRING_VALUE) ? TRUE : FALSE;
+    return 0;
+}
+boolean get_power_button_action()
+{
+    return powerbtn_turnoff_action;
+}
+boolean get_power_button_trigger()
+{
+    return powerbtn_single_click;
 }
 
 int loadAllFieldsConfiguration()
@@ -473,6 +548,14 @@ int loadAllFieldsConfiguration()
     if (result_code)
     {
         strcpy(logMessage, warningLogMessages[3]);
+        writeLogToFile(logMessage);
+        setWarningFlag(TRUE);
+    }
+
+    result_code = load_power_button_info();
+    if (result_code)
+    {
+        strcpy(logMessage, warningLogMessages[4]);
         writeLogToFile(logMessage);
         setWarningFlag(TRUE);
     }
@@ -541,7 +624,7 @@ void update_colour(boolean workingOnCircleBtns, int index, char *newValue)
         // JSON_Status doesn't give any additional information on why the operation failed so writing it to log would be useless
     }
 }
-void update_general_options(int newVolumeStepValue, boolean newKeepButtonPressedValue)
+void update_general_options(int newVolumeStepValue, boolean newKeepButtonPressedValue, boolean newPowerButtonAction, boolean newPowerButtonTrigger)
 {
     JSON_Status status;
     if (newVolumeStepValue != volume_step) // if the user changed the value, then update it
@@ -559,6 +642,28 @@ void update_general_options(int newVolumeStepValue, boolean newKeepButtonPressed
         if (status == JSONFailure)
         {
             callWarningMessageBox(warningMessageBoxTitleEditor, "Failed to change the hold-to-activate preference");
+            // JSON_Status doesn't give any additional information on why the operation failed so writing it to log would be useless
+        }
+    }
+    if (newPowerButtonAction != powerbtn_turnoff_action)
+    {
+        char newValue[32];
+        snprintf(newValue, sizeof(newValue), "%s", newPowerButtonAction ? POWERBTN_TURNOFF_STRING_VALUE : POWERBTN_RESTART_STRING_VALUE);
+        status = json_object_set_string(root_obj, POWER_BUTTON_ACTION_CONFIG_NAME, newValue);
+        if (status == JSONFailure)
+        {
+            callWarningMessageBox(warningMessageBoxTitleEditor, "Failed to change the power button's action");
+            // JSON_Status doesn't give any additional information on why the operation failed so writing it to log would be useless
+        }
+    }
+    if (newPowerButtonTrigger != powerbtn_single_click)
+    {
+        char newValue[32];
+        snprintf(newValue, sizeof(newValue), "%s", newPowerButtonTrigger ? POWERBTN_SINGLE_CLICK_STRING_VALUE : POWERBTN_DOUBLE_CLICK_STRING_VALUE);
+        status = json_object_set_string(root_obj, POWER_BUTTON_TRIGGER_CONFIG_NAME, newValue);
+        if (status == JSONFailure)
+        {
+            callWarningMessageBox(warningMessageBoxTitleEditor, "Failed to change the power button's trigger");
             // JSON_Status doesn't give any additional information on why the operation failed so writing it to log would be useless
         }
     }

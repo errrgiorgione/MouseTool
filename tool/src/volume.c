@@ -113,7 +113,7 @@ static VolumeStatus read_state(const VolumeCtx *ctx, int *percent, bool *muted)
     HRESULT hr = IAudioEndpointVolume_GetMasterVolumeLevelScalar(ctx->endpoint, &scalar);
     if (FAILED(hr))
     {
-        snprintf(logMessage, LEN_LOG_MESSAGES, "%s 0x%08lX\n", warningLogMessages[10], (unsigned long)hr);
+        snprintf(logMessage, LEN_LOG_MESSAGES, "%s 0x%08lX\n", warningLogMessages[11], (unsigned long)hr);
         writeLogToFile(logMessage);
         setWarningFlag(TRUE);
         return VOLUME_ERR_API;
@@ -122,7 +122,7 @@ static VolumeStatus read_state(const VolumeCtx *ctx, int *percent, bool *muted)
     hr = IAudioEndpointVolume_GetMute(ctx->endpoint, &m);
     if (FAILED(hr))
     {
-        snprintf(logMessage, LEN_LOG_MESSAGES, "%s 0x%08lX\n", warningLogMessages[11], (unsigned long)hr);
+        snprintf(logMessage, LEN_LOG_MESSAGES, "%s 0x%08lX\n", warningLogMessages[12], (unsigned long)hr);
         writeLogToFile(logMessage);
         setWarningFlag(TRUE);
         return VOLUME_ERR_API;
@@ -145,7 +145,7 @@ static VolumeStatus write_volume(const VolumeCtx *ctx, int percent)
 
     if (FAILED(hr))
     {
-        snprintf(logMessage, LEN_LOG_MESSAGES, "%s 0x%08lX\n", warningLogMessages[12], (unsigned long)hr);
+        snprintf(logMessage, LEN_LOG_MESSAGES, "%s 0x%08lX\n", warningLogMessages[13], (unsigned long)hr);
         writeLogToFile(logMessage);
         setWarningFlag(TRUE);
         return VOLUME_ERR_API;
@@ -159,7 +159,7 @@ static VolumeStatus write_mute(const VolumeCtx *ctx, bool mute)
 
     if (FAILED(hr))
     {
-        snprintf(logMessage, LEN_LOG_MESSAGES, "%s 0x%08lX\n", warningLogMessages[13], (unsigned long)hr);
+        snprintf(logMessage, LEN_LOG_MESSAGES, "%s 0x%08lX\n", warningLogMessages[14], (unsigned long)hr);
         writeLogToFile(logMessage);
         setWarningFlag(TRUE);
         return VOLUME_ERR_API;

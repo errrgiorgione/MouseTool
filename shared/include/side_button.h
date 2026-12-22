@@ -3,6 +3,6 @@
 
 #include <windows.h>
 
-void drawSideButton(int, int, int, int, int, int, boolean, boolean, boolean, HDC, COLORREF, COLORREF, COLORREF, HICON, HRGN *);
+void drawSideButton(int, int, int, int, int, int, int, boolean, boolean, boolean, HDC, COLORREF, COLORREF, COLORREF, HICON, HRGN *);
 
 #endif

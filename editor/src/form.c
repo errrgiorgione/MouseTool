@@ -10,7 +10,6 @@
 #include "../../shared/include/ipc.h"
 #include "../../shared/include/resource.h"
 
-#define MAIN_LABEL_LEN 32
 #define APPLICATION_PATH_TEXT_INPUT_ID 11
 #define APPLICATION_PATH_BUTTON_ID 21
 #define ICON_PATH_TEXT_INPUT_ID 12
@@ -21,15 +20,30 @@
 #define VOLUME_STEP_UP_DOWN_ID 31
 #define SAVE_CHANGES_BUTTON_ID 24
 #define KEEP_WHEEL_PRESSED_CHECKBOX_ID 31
+#define POWERBTN_ACTION_MENU_ID 41
+#define POWERBTN_TRIGGER_MENU_ID 42
+#define TOGGLE_MUTE_MENU_ID 43
 
+#define MAIN_LABEL_LEN 32
 #define WINDOW_WIDTH_PERCENTUAL 59
 #define WINDOW_HEIGHT_PERCENTUAL 35
+
+#define POWERBTN_ACTION_DROPDOWN_TURNOFF_OPTION "Power off"
+#define POWERBTN_ACTION_DROPDOWN_RESTART_OPTION "Restart"
+#define POWERBTN_TRIGGER_DROPDOWN_SINGLE_CLICK_OPTION "Single click"
+#define POWERBTN_TRIGGER_DROPDOWN_DOUBLE_CLICK_OPTION "Double click"
+#define POWERBTN_ACTION_TURNOFF_ID 6
+#define POWERBTN_ACTION_RESTART_ID 7
+#define TOGGLE_MUTE_MUTE_OPTION "Mute button"
+#define TOGGLE_MUTE_UNMUTE_OPTION "Unmute button"
 
 HWND editorWindow = NULL;
 HWND applicationPathTextInput = NULL, iconPathTextInput = NULL, colourTextInput = NULL;
 HWND applicationPathLabel = NULL, iconPathLabel = NULL, colourLabel = NULL, mainLabelOnTop = NULL;
 HWND applicationPathButton = NULL, iconPathButton = NULL, colourButton = NULL;
 HWND volumeStepLabel = NULL, volumeStepTextInput = NULL, volumeStepUpDown = NULL;
+HWND powerActionLabel = NULL, powerActionDropdown = NULL, powerTriggerLabel = NULL, powerTriggerDropdown = NULL;
+HWND toggleMutePickerLabel = NULL, toggleMutePickerDropdown = NULL;
 HWND saveButton = NULL, keep_mouse_wheel_pressed_checkbox = NULL;
 
 int window_width, window_height;
@@ -42,21 +56,34 @@ double inner_ellipse_half_width, inner_ellipse_half_height, outer_ellipse_half_w
 
 HRGN circle_bottom_side_region = 0, circle_left_side_region = 0, circle_top_side_region = 0, circle_right_side_region = 0;
 HRGN increase_volume_region = 0, lower_volume_region = 0, power_button_region = 0, keyboard_button_region = 0, mute_volume_region = 0, settings_button_region = 0;
-short int highlighted_side = 0; // 0 = bottom, 1 = left, 2 = top, 3 = right, 4 = increase volume button, 5 = lower volume button, 6 = power button, 7 = keyboard button, 8/9 = mute / unmute volume button, 10 = settings button
-char buttons_names[TOTAL_OBJECTS - 1][MAIN_LABEL_LEN] = {"Bottom shortcut", "Left shortcut", "Top shortcut", "Right shortcut", "Increase volume button", "Lower volume button", "Power button", "Keyboard button", "Toggle mute button"};
+short int highlighted_side = 0; // 0 = bottom, 1 = left, 2 = top, 3 = right, 4 = increase volume button, 5 = lower volume button, 6/7 = power / restart button, 8 = keyboard button, 9/10 = mute / unmute volume button, 11 = settings button
+char buttons_names[TOTAL_OBJECTS - 1][MAIN_LABEL_LEN] = {"Bottom shortcut", "Left shortcut", "Top shortcut", "Right shortcut", "Increase volume button", "Lower volume button", "Power button", "Power button", "Keyboard button", "Toggle mute button", "Toggle mute button", "Settings button"};
 
 boolean workingOnCircleBtns = TRUE, hasSomethingChanged = FALSE;
 
+static void formatColourStr(char *, COLORREF);
+static void keepChanges(char *, char *, char *, int, boolean, boolean, boolean);
+static void checkForChanges();
+static void createFields();
+static void manageUpdatingFields();
+static void updateFields(char *, char *, char *, char *);
+static void moveColorPickerFields(boolean);
+static void hideCircleBtnsFields();
+static void showCircleBtnsFields();
+static void hideSideBtnsFields();
+static void createSideBtnsFields();
+static void calculateWindowLayout();
+static void relocateLayout();
+int create_window(HINSTANCE);
 void paint(HWND);
-static void calculateWindowLayout(void);
-static void relocateLayout(void);
 
 static void formatColourStr(char *buffer, COLORREF colour)
 {
     snprintf(buffer, RGB_STR_SIZE, "RGB(%i, %i, %i)", GetRValue(colour), GetGValue(colour), GetBValue(colour));
 }
 
-static void keepChanges(char *actualApplicationPath, char *actualIconPath, char *actualColourText, int actualVolumeStepNum, boolean hasHookInfoChanged)
+static void keepChanges(char *actualApplicationPath, char *actualIconPath, char *actualColourText, int actualVolumeStepNum, boolean hasHookInfoChanged,
+                        boolean hasPowerButtonActionChanged, boolean hasPowerButtonTriggerChanged)
 {
     // user modified a General Config option
     if (actualVolumeStepNum > 0)
@@ -68,6 +95,14 @@ static void keepChanges(char *actualApplicationPath, char *actualIconPath, char 
     {
         newGeneralConfig.modified = TRUE;
         newGeneralConfig.keep_mbuttondown_pressed = !newGeneralConfig.keep_mbuttondown_pressed;
+    }
+    else if (hasPowerButtonActionChanged || hasPowerButtonTriggerChanged)
+    {
+        newGeneralConfig.modified = TRUE;
+        if (hasPowerButtonActionChanged)
+            newGeneralConfig.power_button_poweroff = !newGeneralConfig.power_button_poweroff;
+        else if (hasPowerButtonTriggerChanged)
+            newGeneralConfig.power_button_single_click = !newGeneralConfig.power_button_single_click;
     }
     // user modified btns' config options
     else
@@ -85,8 +120,11 @@ static void keepChanges(char *actualApplicationPath, char *actualIconPath, char 
 }
 static void checkForChanges()
 {
-    char actualApplicationPath[MAX_PATH] = {0}, actualIconPath[MAX_PATH] = {0}, actualColourText[RGB_STR_SIZE] = {0}, actualVolumeStepStr[8] = {0};
+    char actualApplicationPath[MAX_PATH] = {0}, actualIconPath[MAX_PATH] = {0}, actualColourText[RGB_STR_SIZE] = {0}, actualVolumeStepStr[8] = {0},
+         actualPowerButtonActionStr[16] = {0}, actualPowerButtonTriggerStr[16] = {0};
     int actualVolumeStepNum = -1;
+    boolean hasPowerButtonActionChanged = FALSE, hasPowerButtonTriggerChanged = FALSE;
+
     if (workingOnCircleBtns) // side btns don't have these fields
     {
         GetWindowText(applicationPathTextInput, actualApplicationPath, MAX_PATH);
@@ -99,6 +137,20 @@ static void checkForChanges()
         actualVolumeStepNum = atoi(actualVolumeStepStr);
         actualVolumeStepNum = actualVolumeStepNum == newGeneralConfig.volume_change_step_value ? -1 : actualVolumeStepNum;
     }
+    else if (!workingOnCircleBtns && (highlighted_side == 6 || highlighted_side == 7))
+    {
+        // action value
+        int index = SendMessage(powerActionDropdown, CB_GETCURSEL, 0, 0);
+        SendMessage(powerActionDropdown, CB_GETLBTEXT, (WPARAM)index, (LPARAM)actualPowerButtonActionStr);
+        boolean actualPowerButtonActionBool = !strcmp(actualPowerButtonActionStr, POWERBTN_ACTION_DROPDOWN_TURNOFF_OPTION) ? TRUE : FALSE;
+        hasPowerButtonActionChanged = actualPowerButtonActionBool != newGeneralConfig.power_button_poweroff;
+
+        // trigger value
+        index = SendMessage(powerTriggerDropdown, CB_GETCURSEL, 0, 0);
+        SendMessage(powerTriggerDropdown, CB_GETLBTEXT, (WPARAM)index, (LPARAM)actualPowerButtonActionStr);
+        boolean actualPowerButtonTriggerBool = !strcmp(actualPowerButtonActionStr, POWERBTN_TRIGGER_DROPDOWN_SINGLE_CLICK_OPTION) ? TRUE : FALSE;
+        hasPowerButtonTriggerChanged = actualPowerButtonTriggerBool != newGeneralConfig.power_button_single_click;
+    }
 
     GetWindowText(colourTextInput, actualColourText, RGB_STR_SIZE);                                                   // this is the only common field in all btns
     boolean actual_keep_mouse_wheel_pressed_value = IsDlgButtonChecked(editorWindow, KEEP_WHEEL_PRESSED_CHECKBOX_ID); // this option does not depend on any btn so it always gets checked
@@ -107,12 +159,13 @@ static void checkForChanges()
     char savedColour[RGB_STR_SIZE]; // the colour str saved in the JSON file
     formatColourStr(savedColour, get_colour(highlighted_side));
 
-    if (strcmp(actualApplicationPath, get_application_path(highlighted_side)) ||
-        strcmp(actualIconPath, get_icon_path(highlighted_side)) ||
+    if ((strcmp(actualApplicationPath, get_application_path(highlighted_side)) && workingOnCircleBtns) ||
+        (strcmp(actualIconPath, get_icon_path(highlighted_side)) && workingOnCircleBtns) ||
         strcmp(actualColourText, savedColour) ||
         actualVolumeStepNum > 0 ||
-        hasHookInfoChanged)
-        keepChanges(actualApplicationPath, actualIconPath, actualColourText, actualVolumeStepNum, hasHookInfoChanged);
+        hasHookInfoChanged ||
+        hasPowerButtonActionChanged || hasPowerButtonTriggerChanged)
+        keepChanges(actualApplicationPath, actualIconPath, actualColourText, actualVolumeStepNum, hasHookInfoChanged, hasPowerButtonActionChanged, hasPowerButtonTriggerChanged);
 }
 
 static void createFields()
@@ -248,6 +301,39 @@ static void createFields()
         GetModuleHandle(NULL),
         NULL);
 }
+static void manageUpdatingFields()
+{
+    if (highlighted_side > (CIRCLE_OBJECTS - 1)) // side btns
+    {
+        workingOnCircleBtns = FALSE;
+
+        createSideBtnsFields();
+
+        if (!btnNewConfig[highlighted_side].modified)
+        {
+            char colour_buffer[RGB_STR_SIZE];
+            formatColourStr(colour_buffer, get_colour(highlighted_side));
+            updateFields(NULL, NULL, colour_buffer, buttons_names[highlighted_side]);
+        }
+
+        else
+            updateFields(NULL, NULL, btnNewConfig[highlighted_side].colour, buttons_names[highlighted_side]);
+    }
+    else // circle btns
+    {
+        workingOnCircleBtns = TRUE;
+
+        char colour_buffer[RGB_STR_SIZE];
+        formatColourStr(colour_buffer, get_colour(highlighted_side));
+
+        hideSideBtnsFields();
+        showCircleBtnsFields();
+        if (!btnNewConfig[highlighted_side].modified)
+            updateFields(get_application_path(highlighted_side), get_icon_path(highlighted_side), colour_buffer, buttons_names[highlighted_side]);
+        else
+            updateFields(btnNewConfig[highlighted_side].application_path, btnNewConfig[highlighted_side].icon_path, btnNewConfig[highlighted_side].colour, buttons_names[highlighted_side]);
+    }
+}
 static void updateFields(char *newApplicationPathStr, char *newIconPathStr, char *newColourStr, char *newMainLabelStr)
 {
     SetWindowText(mainLabelOnTop, newMainLabelStr);
@@ -319,16 +405,30 @@ static void hideSideBtnsFields()
         ShowWindow(volumeStepTextInput, SW_HIDE);
     if (volumeStepUpDown)
         ShowWindow(volumeStepUpDown, SW_HIDE);
+
+    if (powerActionLabel)
+        ShowWindow(powerActionLabel, SW_HIDE);
+    if (powerActionDropdown)
+        ShowWindow(powerActionDropdown, SW_HIDE);
+    if (powerTriggerLabel)
+        ShowWindow(powerTriggerLabel, SW_HIDE);
+    if (powerTriggerDropdown)
+        ShowWindow(powerTriggerDropdown, SW_HIDE);
+
+    if (toggleMutePickerLabel)
+        ShowWindow(toggleMutePickerLabel, SW_HIDE);
+    if (toggleMutePickerDropdown)
+        ShowWindow(toggleMutePickerDropdown, SW_HIDE);
 }
 static void createSideBtnsFields()
 {
-    hideCircleBtnsFields();
     moveColorPickerFields(TRUE);
+    hideCircleBtnsFields();
+    hideSideBtnsFields(); // if the user switches between side btns without going through any circle btn, clean the previous custom fields
 
+    yCoord = elements_start_y_coord;
     if (highlighted_side == 4 || highlighted_side == 5) // increase and decrease buttons
     {
-        yCoord = elements_start_y_coord;
-
         if (!volumeStepLabel)
             volumeStepLabel = CreateWindowEx(
                 0, "STATIC", "Volume step value",
@@ -368,6 +468,84 @@ static void createSideBtnsFields()
         }
         else
             ShowWindow(volumeStepUpDown, SW_SHOW);
+    }
+    else if (highlighted_side == 6 || highlighted_side == 7) // power off / restart buttons
+    {
+        moveColorPickerFields(FALSE);
+
+        if (!powerActionLabel)
+            powerActionLabel = CreateWindowEx(
+                0, "STATIC", "Action:",
+                WS_CHILD | WS_VISIBLE,
+                labelXCoord, yCoord, labels_width, elements_height,
+                editorWindow, NULL,
+                GetModuleHandle(NULL), NULL);
+        else
+            ShowWindow(powerActionLabel, SW_SHOW);
+        if (!powerActionDropdown)
+        {
+            powerActionDropdown = CreateWindowEx(
+                0, "COMBOBOX", "",
+                WS_CHILD | WS_VISIBLE | CBS_DROPDOWNLIST | WS_VSCROLL,
+                textInputXCoord, yCoord, text_inputs_width, 100, // height includes when the menu is shown
+                editorWindow, (HMENU)POWERBTN_ACTION_MENU_ID, GetModuleHandle(NULL), NULL);
+            SendMessageA(powerActionDropdown, CB_ADDSTRING, 0, (LPARAM)POWERBTN_ACTION_DROPDOWN_TURNOFF_OPTION);
+            SendMessageA(powerActionDropdown, CB_ADDSTRING, 0, (LPARAM)POWERBTN_ACTION_DROPDOWN_RESTART_OPTION);
+            // TRUE = FALSE = 0 = 1st item = power off, FALSE = TRUE = 1 = 2nd item = restart
+            SendMessageA(powerActionDropdown, CB_SETCURSEL, (WPARAM)!newGeneralConfig.power_button_poweroff, 0);
+        }
+        else
+            ShowWindow(powerActionDropdown, SW_SHOW);
+
+        yCoord += elements_y_gap;
+        if (!powerTriggerLabel)
+            powerTriggerLabel = CreateWindowEx(
+                0, "STATIC", "Trigger:",
+                WS_CHILD | WS_VISIBLE,
+                labelXCoord, yCoord, labels_width, elements_height,
+                editorWindow, NULL,
+                GetModuleHandle(NULL), NULL);
+        else
+            ShowWindow(powerTriggerLabel, SW_SHOW);
+        if (!powerTriggerDropdown)
+        {
+            powerTriggerDropdown = CreateWindowEx(
+                0, "COMBOBOX", "",
+                WS_CHILD | WS_VISIBLE | CBS_DROPDOWNLIST | WS_VSCROLL,
+                textInputXCoord, yCoord, text_inputs_width, 100, // height includes when the menu is shown
+                editorWindow, (HMENU)POWERBTN_TRIGGER_MENU_ID, GetModuleHandle(NULL), NULL);
+            SendMessageA(powerTriggerDropdown, CB_ADDSTRING, 0, (LPARAM)POWERBTN_TRIGGER_DROPDOWN_SINGLE_CLICK_OPTION);
+            SendMessageA(powerTriggerDropdown, CB_ADDSTRING, 0, (LPARAM)POWERBTN_TRIGGER_DROPDOWN_DOUBLE_CLICK_OPTION);
+            // TRUE = FALSE = 0 = 1st item = single click, FALSE = TRUE = 1 = 2nd item = double click
+            SendMessageA(powerTriggerDropdown, CB_SETCURSEL, (WPARAM)!newGeneralConfig.power_button_single_click, 0);
+        }
+        else
+            ShowWindow(powerTriggerDropdown, SW_SHOW);
+    }
+    else if (highlighted_side == 9 || highlighted_side == 10) // toggle mute buttons
+    {
+        if (!toggleMutePickerLabel)
+            toggleMutePickerLabel = CreateWindowEx(
+                0, "STATIC", "Customising...",
+                WS_CHILD | WS_VISIBLE,
+                labelXCoord, yCoord, labels_width, elements_height,
+                editorWindow, NULL,
+                GetModuleHandle(NULL), NULL);
+        else
+            ShowWindow(toggleMutePickerLabel, SW_SHOW);
+        if (!toggleMutePickerDropdown)
+        {
+            toggleMutePickerDropdown = CreateWindowEx(
+                0, "COMBOBOX", "",
+                WS_CHILD | WS_VISIBLE | CBS_DROPDOWNLIST | WS_VSCROLL,
+                textInputXCoord, yCoord, text_inputs_width, 100, // height includes when the menu is shown
+                editorWindow, (HMENU)TOGGLE_MUTE_MENU_ID, GetModuleHandle(NULL), NULL);
+            SendMessageA(toggleMutePickerDropdown, CB_ADDSTRING, 0, (LPARAM)TOGGLE_MUTE_MUTE_OPTION);
+            SendMessageA(toggleMutePickerDropdown, CB_ADDSTRING, 0, (LPARAM)TOGGLE_MUTE_UNMUTE_OPTION);
+            SendMessageA(toggleMutePickerDropdown, CB_SETCURSEL, 0, 0);
+        }
+        else
+            ShowWindow(toggleMutePickerDropdown, SW_SHOW);
     }
     else
         hideSideBtnsFields();
@@ -412,43 +590,25 @@ LRESULT CALLBACK windowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lp)
         else if (PtInRegion(lower_volume_region, mouseCoords.x, mouseCoords.y))
             highlighted_side = 5;
         else if (PtInRegion(power_button_region, mouseCoords.x, mouseCoords.y))
-            highlighted_side = 6;
+        {
+            /*
+            Power off and restart action are made by the same button but they have different background colour.
+            The following code is to handle this case and display the correct colour.
+            */
+            if (newGeneralConfig.power_button_poweroff)
+                highlighted_side = 6;
+            else
+                highlighted_side = 7;
+        }
         else if (PtInRegion(keyboard_button_region, mouseCoords.x, mouseCoords.y))
-            highlighted_side = 7;
-        else if (PtInRegion(mute_volume_region, mouseCoords.x, mouseCoords.y))
             highlighted_side = 8;
+        else if (PtInRegion(mute_volume_region, mouseCoords.x, mouseCoords.y))
+            highlighted_side = 9;
+        else if (PtInRegion(settings_button_region, mouseCoords.x, mouseCoords.y))
+            highlighted_side = 11;
 
         if (old_highlited_side != highlighted_side)
-        {
-            if (highlighted_side > (CIRCLE_OBJECTS - 1)) // side btns
-            {
-                workingOnCircleBtns = FALSE;
-
-                createSideBtnsFields();
-
-                char colour_buffer[RGB_STR_SIZE];
-                formatColourStr(colour_buffer, get_colour(highlighted_side));
-
-                if (!btnNewConfig[highlighted_side].modified)
-                    updateFields(NULL, NULL, colour_buffer, buttons_names[highlighted_side]);
-                else
-                    updateFields(NULL, NULL, btnNewConfig[highlighted_side].colour, buttons_names[highlighted_side]);
-            }
-            else // circle btns
-            {
-                workingOnCircleBtns = TRUE;
-
-                char colour_buffer[RGB_STR_SIZE];
-                formatColourStr(colour_buffer, get_colour(highlighted_side));
-
-                hideSideBtnsFields();
-                showCircleBtnsFields();
-                if (!btnNewConfig[highlighted_side].modified)
-                    updateFields(get_application_path(highlighted_side), get_icon_path(highlighted_side), colour_buffer, buttons_names[highlighted_side]);
-                else
-                    updateFields(btnNewConfig[highlighted_side].application_path, btnNewConfig[highlighted_side].icon_path, btnNewConfig[highlighted_side].colour, buttons_names[highlighted_side]);
-            }
-        }
+            manageUpdatingFields();
 
         InvalidateRect(hwnd, NULL, FALSE);
         return 0;
@@ -477,8 +637,10 @@ LRESULT CALLBACK windowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lp)
                 char formatted_colour[RGB_STR_SIZE];
                 openColorPicker(hwnd, &actual_colour);
                 formatColourStr(formatted_colour, actual_colour);
-                // no need to perform checks if the user picked a color or aborted the operation because the function will just return the old colour, write it again in the
-                // textbox and the checkForChanges() will find no changes at all as the colour stays the same
+                /*
+                No need to perform checks if the user picked a color or aborted the operation because the function will just return the old colour, write it again in the
+                textbox and the checkForChanges() will find no changes at all as the colour stays the same
+                */
                 SetWindowText(colourTextInput, formatted_colour);
                 break;
 
@@ -496,6 +658,24 @@ LRESULT CALLBACK windowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lp)
                 break;
             }
             InvalidateRect(hwnd, NULL, FALSE);
+        }
+        else if (HIWORD(wParam) == CBN_SELCHANGE)
+        {
+            if (LOWORD(wParam) == TOGGLE_MUTE_MENU_ID)
+            {
+                /*
+                The index would be enough to get what the user selected but we still get the text and compare it with the constants defined with #define on top
+                so that even if the order of the items change this logic will still work
+                */
+                char selectedItem[16];
+                int index = SendMessage(toggleMutePickerDropdown, CB_GETCURSEL, 0, 0);
+                SendMessage(toggleMutePickerDropdown, CB_GETLBTEXT, (WPARAM)index, (LPARAM)selectedItem);
+
+                highlighted_side = !strcmp(selectedItem, TOGGLE_MUTE_MUTE_OPTION) ? 9 : 10;
+
+                manageUpdatingFields();
+                InvalidateRect(hwnd, NULL, FALSE);
+            }
         }
         return 0;
     }
@@ -607,6 +787,8 @@ int create_window(HINSTANCE inst)
     // assignment of real saved values in the JSON file to local variables
     newGeneralConfig.keep_mbuttondown_pressed = get_hook_info();
     newGeneralConfig.volume_change_step_value = get_volume_change_step();
+    newGeneralConfig.power_button_poweroff = get_power_button_action();
+    newGeneralConfig.power_button_single_click = get_power_button_trigger();
     // calculate measures needed to draw the elements
     calculateWindowLayout();
     createFields();
@@ -658,6 +840,7 @@ void paint(HWND hwnd)
     const int SIDE_BUTTONS_HEIGHT = SIDE_BUTTONS_WIDTH;
     const int X_ICON_OFFSET = (int)((SIDE_BUTTONS_WIDTH - ICONS_WIDTH) / 2);
     const int Y_ICON_OFFSET = (int)((SIDE_BUTTONS_HEIGHT - ICONS_HEIGHT) / 2);
+    const int BORDER_THICKNESS = 2;
     COLORREF border_colour;
 
     // increase volume button
@@ -666,8 +849,9 @@ void paint(HWND hwnd)
     const int INCREASE_VOLUME_BUTTON_Y1 = calculateValueFromPercentage(46, FALSE, window_width, window_height); // top-left point's y coord
     border_colour = btnNewConfig[INCREASE_VOLUME_BUTTON_ID].modified ? MODIFIED_OBJ_COLOUR : CLR_INVALID;
     drawSideButton(INCREASE_VOLUME_BUTTON_X1, INCREASE_VOLUME_BUTTON_Y1, INCREASE_VOLUME_BUTTON_X1 + SIDE_BUTTONS_WIDTH, INCREASE_VOLUME_BUTTON_Y1 + SIDE_BUTTONS_HEIGHT,
-                   X_ICON_OFFSET, Y_ICON_OFFSET, (highlighted_side == INCREASE_VOLUME_BUTTON_ID), (increase_volume_region != NULL), btnNewConfig[INCREASE_VOLUME_BUTTON_ID].modified,
-                   hdc, DEFAULT_COLOUR, get_colour(INCREASE_VOLUME_BUTTON_ID), border_colour, get_icon(INCREASE_VOLUME_BUTTON_ID), &increase_volume_region);
+                   X_ICON_OFFSET, Y_ICON_OFFSET, BORDER_THICKNESS, (highlighted_side == INCREASE_VOLUME_BUTTON_ID), (increase_volume_region != NULL),
+                   btnNewConfig[INCREASE_VOLUME_BUTTON_ID].modified, hdc, DEFAULT_COLOUR, get_colour(INCREASE_VOLUME_BUTTON_ID), border_colour, get_icon(INCREASE_VOLUME_BUTTON_ID),
+                   &increase_volume_region);
 
     // lower volume button
     const int LOWER_VOLUME_BUTTON_ID = 5;
@@ -675,35 +859,50 @@ void paint(HWND hwnd)
     const int LOWER_VOLUME_BUTTON_Y1 = calculateValueFromPercentage(58, FALSE, window_width, window_height); // top-left point's y coord
     border_colour = btnNewConfig[LOWER_VOLUME_BUTTON_ID].modified ? MODIFIED_OBJ_COLOUR : CLR_INVALID;
     drawSideButton(LOWER_VOLUME_BUTTON_X1, LOWER_VOLUME_BUTTON_Y1, LOWER_VOLUME_BUTTON_X1 + SIDE_BUTTONS_WIDTH, LOWER_VOLUME_BUTTON_Y1 + SIDE_BUTTONS_HEIGHT,
-                   X_ICON_OFFSET, Y_ICON_OFFSET, (highlighted_side == LOWER_VOLUME_BUTTON_ID), (lower_volume_region != NULL), btnNewConfig[LOWER_VOLUME_BUTTON_ID].modified,
-                   hdc, DEFAULT_COLOUR, get_colour(LOWER_VOLUME_BUTTON_ID), border_colour, get_icon(LOWER_VOLUME_BUTTON_ID), &lower_volume_region);
+                   X_ICON_OFFSET, Y_ICON_OFFSET, BORDER_THICKNESS, (highlighted_side == LOWER_VOLUME_BUTTON_ID), (lower_volume_region != NULL),
+                   btnNewConfig[LOWER_VOLUME_BUTTON_ID].modified, hdc, DEFAULT_COLOUR, get_colour(LOWER_VOLUME_BUTTON_ID), border_colour, get_icon(LOWER_VOLUME_BUTTON_ID),
+                   &lower_volume_region);
 
     // power button
-    const int POWER_BUTTON_ID = 6;
+    const int POWER_BUTTON_ID = newGeneralConfig.power_button_poweroff ? POWERBTN_ACTION_TURNOFF_ID : POWERBTN_ACTION_RESTART_ID;
     const int POWER_BUTTON_X1 = calculateValueFromPercentage(60, TRUE, window_width, window_height);  // top-left point's x coord
     const int POWER_BUTTON_Y1 = calculateValueFromPercentage(46, FALSE, window_width, window_height); // top-left point's y coord
     border_colour = btnNewConfig[POWER_BUTTON_ID].modified ? MODIFIED_OBJ_COLOUR : CLR_INVALID;
     drawSideButton(POWER_BUTTON_X1, POWER_BUTTON_Y1, POWER_BUTTON_X1 + SIDE_BUTTONS_WIDTH, POWER_BUTTON_Y1 + SIDE_BUTTONS_HEIGHT,
-                   X_ICON_OFFSET, Y_ICON_OFFSET, (highlighted_side == POWER_BUTTON_ID), (power_button_region != NULL), btnNewConfig[POWER_BUTTON_ID].modified,
-                   hdc, DEFAULT_COLOUR, get_colour(POWER_BUTTON_ID), border_colour, get_icon(POWER_BUTTON_ID), &power_button_region);
+                   X_ICON_OFFSET, Y_ICON_OFFSET, BORDER_THICKNESS, (highlighted_side == POWER_BUTTON_ID), (power_button_region != NULL),
+                   btnNewConfig[POWER_BUTTON_ID].modified, hdc, DEFAULT_COLOUR, get_colour(POWER_BUTTON_ID), border_colour, get_icon(POWER_BUTTON_ID),
+                   &power_button_region);
 
     // keyboard button
-    const int KEYBOARD_BUTTON_ID = 7;
+    const int KEYBOARD_BUTTON_ID = 8;
     const int KEYBOARD_BUTTON_X1 = calculateValueFromPercentage(60, TRUE, window_width, window_height);  // top-left point's x coord
     const int KEYBOARD_BUTTON_Y1 = calculateValueFromPercentage(58, FALSE, window_width, window_height); // top-left point's y coord
     border_colour = btnNewConfig[KEYBOARD_BUTTON_ID].modified ? MODIFIED_OBJ_COLOUR : CLR_INVALID;
     drawSideButton(KEYBOARD_BUTTON_X1, KEYBOARD_BUTTON_Y1, KEYBOARD_BUTTON_X1 + SIDE_BUTTONS_WIDTH, KEYBOARD_BUTTON_Y1 + SIDE_BUTTONS_HEIGHT,
-                   X_ICON_OFFSET, Y_ICON_OFFSET, (highlighted_side == KEYBOARD_BUTTON_ID), (keyboard_button_region != NULL), btnNewConfig[KEYBOARD_BUTTON_ID].modified,
-                   hdc, DEFAULT_COLOUR, get_colour(KEYBOARD_BUTTON_ID), border_colour, get_icon(KEYBOARD_BUTTON_ID), &keyboard_button_region);
+                   X_ICON_OFFSET, Y_ICON_OFFSET, BORDER_THICKNESS, (highlighted_side == KEYBOARD_BUTTON_ID), (keyboard_button_region != NULL),
+                   btnNewConfig[KEYBOARD_BUTTON_ID].modified, hdc, DEFAULT_COLOUR, get_colour(KEYBOARD_BUTTON_ID), border_colour, get_icon(KEYBOARD_BUTTON_ID),
+                   &keyboard_button_region);
 
     // mute / unmute volume button
-    const int MUTE_VOLUME_BUTTON_ID = 8;                                                                    // ID 9 is also occupied by the other icon and colour of this button (volume muted / unmuted)
+    const int TOGGLE_MUTEBTN_MUTE_ID = 9, TOGGLE_MUTEBTN_UNMUTE_ID = 10;
+    const int TOGGLE_MUTEBTN_ACTUAL_ID = highlighted_side == TOGGLE_MUTEBTN_UNMUTE_ID ? TOGGLE_MUTEBTN_UNMUTE_ID : TOGGLE_MUTEBTN_MUTE_ID;
     const int MUTE_VOLUME_BUTTON_X1 = calculateValueFromPercentage(36, TRUE, window_width, window_height);  // top-left point's x coord
     const int MUTE_VOLUME_BUTTON_Y1 = calculateValueFromPercentage(70, FALSE, window_width, window_height); // top-left point's y coord
-    border_colour = btnNewConfig[MUTE_VOLUME_BUTTON_ID].modified ? MODIFIED_OBJ_COLOUR : CLR_INVALID;
+    border_colour = btnNewConfig[TOGGLE_MUTEBTN_ACTUAL_ID].modified ? MODIFIED_OBJ_COLOUR : CLR_INVALID;
     drawSideButton(MUTE_VOLUME_BUTTON_X1, MUTE_VOLUME_BUTTON_Y1, MUTE_VOLUME_BUTTON_X1 + SIDE_BUTTONS_WIDTH, MUTE_VOLUME_BUTTON_Y1 + SIDE_BUTTONS_HEIGHT,
-                   X_ICON_OFFSET, Y_ICON_OFFSET, (highlighted_side == MUTE_VOLUME_BUTTON_ID), (mute_volume_region != NULL), btnNewConfig[MUTE_VOLUME_BUTTON_ID].modified,
-                   hdc, DEFAULT_COLOUR, get_colour(MUTE_VOLUME_BUTTON_ID), border_colour, get_icon(MUTE_VOLUME_BUTTON_ID), &mute_volume_region);
+                   X_ICON_OFFSET, Y_ICON_OFFSET, BORDER_THICKNESS, (highlighted_side == TOGGLE_MUTEBTN_ACTUAL_ID), (mute_volume_region != NULL),
+                   btnNewConfig[TOGGLE_MUTEBTN_ACTUAL_ID].modified, hdc, DEFAULT_COLOUR, get_colour(TOGGLE_MUTEBTN_ACTUAL_ID), border_colour, get_icon(TOGGLE_MUTEBTN_ACTUAL_ID),
+                   &mute_volume_region);
+
+    // settings button
+    const int SETTINGS_BUTTON_ID = 11;
+    const int SETTINGS_BUTTON_X1 = calculateValueFromPercentage(60, TRUE, window_width, window_height);
+    const int SETTINGS_BUTTON_Y1 = calculateValueFromPercentage(70, FALSE, window_width, window_height);
+    border_colour = btnNewConfig[SETTINGS_BUTTON_ID].modified ? MODIFIED_OBJ_COLOUR : CLR_INVALID;
+    drawSideButton(SETTINGS_BUTTON_X1, SETTINGS_BUTTON_Y1, SETTINGS_BUTTON_X1 + SIDE_BUTTONS_WIDTH, SETTINGS_BUTTON_Y1 + SIDE_BUTTONS_HEIGHT,
+                   X_ICON_OFFSET, Y_ICON_OFFSET, BORDER_THICKNESS, (highlighted_side == SETTINGS_BUTTON_ID), (settings_button_region != NULL),
+                   btnNewConfig[SETTINGS_BUTTON_ID].modified, hdc, DEFAULT_COLOUR, get_colour(SETTINGS_BUTTON_ID), border_colour, get_icon(SETTINGS_BUTTON_ID),
+                   &settings_button_region);
 
     EndPaint(hwnd, &window);
 }

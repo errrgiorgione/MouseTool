@@ -42,26 +42,42 @@
       "colour": "251,73,45"
     },
     "3": {
+      "name": "restart_button",
+      "icon_path": "assets\\restart_icon.ico",
+      "colour": "14,156,14"
+    },
+    "4": {
       "name": "keyboard_button",
       "icon_path": "assets\\keyboard_icon.ico",
       "colour": "85,108,116"
     },
-    "4": {
+    "5": {
       "name": "volume_off_button",
       "icon_path": "assets\\volume_off_icon.ico",
       "colour": "173,216,230"
     },
-    "5": {
+    "6": {
       "name": "volume_on_button",
       "icon_path": "assets\\volume_on_icon.ico",
       "colour": "173,216,230"
     },
-    "6": {
+    "7": {
       "name": "settings_button",
       "icon_path": "assets\\edit_icon.ico",
       "colour": "229,222,0"
     }
   },
+  "battery_icons_path": [
+    "assets\\battery\\critical_battery_icon.ico",
+    "assets\\battery\\low_battery_icon.ico",
+    "assets\\battery\\medium_battery_icon.ico",
+    "assets\\battery\\high_battery_icon.ico",
+    "assets\\battery\\charging_battery_icon.ico",
+    "assets\\battery\\ac_power_icon.ico",
+    "assets\\battery\\unknown_battery_icon.ico"
+  ],
   "volume_change_value": 10,
-  "keep_mbuttondown_pressed": false
+  "keep_mbuttondown_pressed": false,
+  "power_button_action": "poweroff",
+  "power_button_click_trigger": "single"
 }

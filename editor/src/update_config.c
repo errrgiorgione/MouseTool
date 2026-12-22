@@ -30,7 +30,6 @@ static void resetLoadedValues(boolean *hasSomethingChanged)
 {
     *hasSomethingChanged = FALSE;
     memset(btnNewConfig, 0, sizeof(btnNewConfig));
-    memset(&newGeneralConfig, 0, sizeof(newGeneralConfig));
     loadAllFieldsConfiguration();
 }
 static void notify_user()
@@ -74,7 +73,8 @@ void overwriteChanges(boolean *hasSomethingChanged)
 
     // general configuration options
     if (newGeneralConfig.modified)
-        update_general_options(newGeneralConfig.volume_change_step_value, newGeneralConfig.keep_mbuttondown_pressed);
+        update_general_options(newGeneralConfig.volume_change_step_value, newGeneralConfig.keep_mbuttondown_pressed, newGeneralConfig.power_button_poweroff,
+                               newGeneralConfig.power_button_single_click);
 
     save_file(); // save anyway, if something was wrong in the new values the previous update_x functions have handled it
     close_root();

@@ -7,6 +7,7 @@
  * @param y2                    Y-coordinate of the bottom-right corner
  * @param x_offset              As the icon is drawn starting from the top-left corner, this parameter allows to horizontally align it
  * @param y_offset              As the icon is drawn starting from the top-left corner, this parameter allows to vertically align it
+ * @param border_thickness      The thickness of the button's border
  * @param isSelected            Wheter the button has been selected
  * @param isDefined             Wheter the button's Elliptic Region has already been defined
  * @param hasBorders            Wheter the button has a custom border, if FALSE use the Windows' default border
@@ -17,8 +18,8 @@
  * @param icon                  The loaded icon to display on the button
  * @param region                A pointer to a HRGN structure that defines the clickable area
  */
-void drawSideButton(int x1, int y1, int x2, int y2, int x_offset, int y_offset, boolean isSelected, boolean isDefined, boolean hasBorders, HDC hdc, COLORREF default_colour,
-                    COLORREF highligted_colour, COLORREF border_colour, HICON icon, HRGN *region)
+void drawSideButton(int x1, int y1, int x2, int y2, int x_offset, int y_offset, int border_thickness, boolean isSelected, boolean isDefined, boolean hasBorders, HDC hdc,
+                    COLORREF default_colour, COLORREF highligted_colour, COLORREF border_colour, HICON icon, HRGN *region)
 {
     COLORREF c = isSelected ? highligted_colour : default_colour;
     SelectObject(hdc, GetStockObject(DC_BRUSH));
@@ -29,7 +30,7 @@ void drawSideButton(int x1, int y1, int x2, int y2, int x_offset, int y_offset, 
     HPEN hOldPen = NULL;
     if (hasBorders)
     {
-        hPen = CreatePen(PS_SOLID, 2, border_colour != CLR_INVALID ? border_colour : RGB(1, 1, 1));
+        hPen = CreatePen(PS_SOLID, border_thickness, border_colour != CLR_INVALID ? border_colour : RGB(1, 1, 1));
         hOldPen = SelectObject(hdc, hPen);
     }
 

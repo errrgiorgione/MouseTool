@@ -19,7 +19,7 @@ void openFilePicker(char *destBuffer, int destBufferSize, int filterIndex)
     HRESULT hr = CoInitializeEx(NULL, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
     if (FAILED(hr))
     {
-        snprintf(logMessage, LEN_LOG_MESSAGES, "%s 0x%08lX. Checkpoint 0\n", warningLogMessages[5], (unsigned long)hr);
+        snprintf(logMessage, LEN_LOG_MESSAGES, "%s 0x%08lX. Checkpoint 0\n", warningLogMessages[6], (unsigned long)hr);
         writeLogToFile(logMessage);
         callWarningMessageBox(warningMessageBoxTitleEditor, warningMessageText);
         return;
@@ -69,14 +69,14 @@ void openFilePicker(char *destBuffer, int destBufferSize, int filterIndex)
 
                     if (bytesWritten <= 0)
                     {
-                        snprintf(logMessage, LEN_LOG_MESSAGES, "%s %lu. Checkpoint 1\n", warningLogMessages[5], GetLastError());
+                        snprintf(logMessage, LEN_LOG_MESSAGES, "%s %lu. Checkpoint 1\n", warningLogMessages[6], GetLastError());
                         writeLogToFile(logMessage);
                         callWarningMessageBox(warningMessageBoxTitleEditor, warningMessageText);
                     }
                 }
                 else
                 {
-                    snprintf(logMessage, LEN_LOG_MESSAGES, "%s 0x%08lX. Checkpoint 2\n", warningLogMessages[5], (unsigned long)hr);
+                    snprintf(logMessage, LEN_LOG_MESSAGES, "%s 0x%08lX. Checkpoint 2\n", warningLogMessages[6], (unsigned long)hr);
                     writeLogToFile(logMessage);
                     callWarningMessageBox(warningMessageBoxTitleEditor, warningMessageText);
                 }
@@ -84,7 +84,7 @@ void openFilePicker(char *destBuffer, int destBufferSize, int filterIndex)
             }
             else
             {
-                snprintf(logMessage, LEN_LOG_MESSAGES, "%s 0x%08lX. Checkpoint 3\n", warningLogMessages[5], (unsigned long)hr);
+                snprintf(logMessage, LEN_LOG_MESSAGES, "%s 0x%08lX. Checkpoint 3\n", warningLogMessages[6], (unsigned long)hr);
                 writeLogToFile(logMessage);
                 callWarningMessageBox(warningMessageBoxTitleEditor, warningMessageText);
             }
@@ -94,7 +94,7 @@ void openFilePicker(char *destBuffer, int destBufferSize, int filterIndex)
             // ignore the case where the user just abort the operation
             if (hr != HRESULT_FROM_WIN32(ERROR_CANCELLED))
             {
-                snprintf(logMessage, LEN_LOG_MESSAGES, "%s 0x%08lX. Checkpoint 4\n", warningLogMessages[5], (unsigned long)hr);
+                snprintf(logMessage, LEN_LOG_MESSAGES, "%s 0x%08lX. Checkpoint 4\n", warningLogMessages[6], (unsigned long)hr);
                 writeLogToFile(logMessage);
                 callWarningMessageBox(warningMessageBoxTitleEditor, warningMessageText);
             }
@@ -104,7 +104,7 @@ void openFilePicker(char *destBuffer, int destBufferSize, int filterIndex)
     }
     else
     {
-        snprintf(logMessage, LEN_LOG_MESSAGES, "%s 0x%08lX. Checkpoint 5\n", warningLogMessages[5], (unsigned long)hr);
+        snprintf(logMessage, LEN_LOG_MESSAGES, "%s 0x%08lX. Checkpoint 5\n", warningLogMessages[6], (unsigned long)hr);
         writeLogToFile(logMessage);
         callWarningMessageBox(warningMessageBoxTitleEditor, warningMessageText);
     }
@@ -131,7 +131,7 @@ void openColorPicker(HWND owner, COLORREF *colour)
         // if error == 0 the user aborted the operation
         if (error)
         {
-            snprintf(logMessage, LEN_LOG_MESSAGES, "%s %lu\n", warningLogMessages[6], error);
+            snprintf(logMessage, LEN_LOG_MESSAGES, "%s %lu\n", warningLogMessages[7], error);
             writeLogToFile(logMessage);
             callWarningMessageBox(warningMessageBoxTitleEditor, warningMessageText);
         }

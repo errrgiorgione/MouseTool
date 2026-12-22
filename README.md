@@ -51,8 +51,11 @@ Once the tool is running, you can call it by pressing the mouse wheel. If a mous
 <p align="center">
 <img src="readme-assets/three-fingers-action.jpg" alt="three-fingers-option">
 <p>
+<br>
+
+If the tool is not appearing on screen, check if it's running in the System Tray. For more informations about this read the [System Tray Icon section](#system-tray).
+
 <br><br>
-If the tool is not appearing on screen, check if it's running in the System Tray.<br><br>
 <a id="system-tray-screenshot-element"></a>
 
 <p align="center" id="system-tray-screenshot-ui">
@@ -81,18 +84,88 @@ When you click on them, the software assigned to the button you clicked will be 
 
 These are buttons with predefined actions and predefined icons that can't be customised. When you hover on one of them, it will get highlighted with its own default colour. When you click on one of them, the predefined action will be performed and the tool will automatically disappear and go back in background.
 
-| Button ID |          Action           | Default hover colour |
-| :-------: | :-----------------------: | :------------------: |
-|     5     |      Increase volume      |      `#ADD8E6`       |
-|     6     |       Lower volume        |      `#ADD8E6`       |
-|     7     |   Mute / Unmute volume    |      `#ADD8E6`       |
-|     8     |   Power off the device    |      `#FB492D`       |
-|     9     | Open the virtual keyboard |      `#556C74`       |
-|    10     |    Call tool's editor     |      `#E5DE00`       |
+| Button ID |             Action             | Default hover colour |
+| :-------: | :----------------------------: | :------------------: |
+|     5     |        Increase volume         |      `#ADD8E6`       |
+|     6     |          Lower volume          |      `#ADD8E6`       |
+|     7     |      Mute / Unmute volume      |      `#ADD8E6`       |
+|     8     | Power off / Restart the device |      `#FB492D`       |
+|     9     |   Open the virtual keyboard    |      `#556C74`       |
+|    10     |       Call tool's editor       |      `#E5DE00`       |
 
 <br>
 The default hover colour can be customised per each button.<br>
-It is also possible to customise by how much you want the device's volume to increase / decrease.
+It is also possible to customise the following options:
+
+- How much you want `Button 5` and `Button 6` to increase / decrease the device's volume
+- Wheter `Button 8` turns off or restarts the device
+- Wheter `Button 8` is triggered by a single or a double click
+
+### Battery status icon
+
+As you might have noticed in the tool's picture, in the bottom right corner there is a battery icon. That indicates the actual power level of the device's battery. It can assume different values and each one of them has a different icon and a different meaning.
+
+<table>
+  <tr>
+    <th>Icon</th>
+    <th>Meaning</th>
+    <th>Battery percentage</th>
+  </tr>
+  <tr>
+    <td><img src="assets/battery/critical_battery_icon.ico" width="32" height="32"></td>
+    <td>Critical battery level</td>
+    <td>< 5%</td>
+  </tr>
+  <tr>
+    <td><img src="assets/battery/low_battery_icon.ico" width="32" height="32"></td>
+    <td>Low battery level</td>
+    <td>< 33%</td>
+  </tr>
+  <tr>
+    <td><img src="assets/battery/medium_battery_icon.ico" width="32" height="32"></td>
+    <td>Medium battery level</td>
+    <td>Between 33% and 66%</td>
+  </tr>
+  <tr>
+    <td><img src="assets/battery/high_battery_icon.ico" width="32" height="32"></td>
+    <td>High battery level</td>
+    <td>> 66%</td>
+  </tr>
+  <tr>
+    <td><img src="assets/battery/charging_battery_icon.ico" width="32" height="32"></td>
+    <td>Battery is charging</td>
+    <td>Battery level not specified</td>
+  </tr>
+  <tr>
+    <td><img src="assets/battery/ac_power_icon.ico" width="32" height="32"></td>
+    <td>No battery detected</td>
+    <td></td>
+  </tr>
+  <tr>
+    <td><img src="assets/battery/unknown_battery_icon.ico" width="32" height="32"></td>
+    <td>Failed to retrieve battery's information</td>
+    <td>Unknown</td>
+  </tr>
+</table>
+
+<br>
+
+# System Tray
+
+As mentioned above, when the tool is running an icon in the System Tray appears. If you click on it, a menu with a few options will appear.
+
+<p align="center">
+<img src="readme-assets/system-tray-menu-screenshot.png" alt="system-tray-menu-screenshot">
+</p>
+
+The menu options run the following actions:
+
+| Menu option's text | Action                                                                             |
+| :----------------: | :--------------------------------------------------------------------------------- |
+|    Call editor     | Equivalent to `Button 10`, opens the tool's editor                                 |
+|    Reload tool     | Retrieve the saved information, already happens automatically at each saved change |
+|     Close tool     | Kill the tool's background process                                                 |
+
 <br>
 <br>
 
@@ -107,18 +180,18 @@ The tool's editor (to which we will refer to as Editor from on) is the software 
 The picture above shows the Editor's UI. It mimics the Mouse Tool's UI at the bottom for an easier understanding of which part of the tool you're customising. Following [this scheme](#mouse-tool-ui-element), the Editor starts with `button 4` highlighted, meaning the information we are seeing belongs to that button. <br>
 Not all buttons share the same inputs (same textboxes, same up and down elements, etc...) as not all buttons are customisable in the same way. Below is a table of what you can customise per each button.
 
-| Button ID |   Macro area    | Software to open | Icon to display | Hover colour | Volume increase / decrease value |
-| :-------: | :-------------: | :--------------: | :-------------: | :----------: | :------------------------------: |
-|     1     | `Circle Button` |     &#9989;      |     &#9989;     |   &#9989;    |             &#10060;             |
-|     2     | `Circle Button` |     &#9989;      |     &#9989;     |   &#9989;    |             &#10060;             |
-|     3     | `Circle Button` |     &#9989;      |     &#9989;     |   &#9989;    |             &#10060;             |
-|     4     | `Circle Button` |     &#9989;      |     &#9989;     |   &#9989;    |             &#10060;             |
-|     5     |  `Side Button`  |     &#10060;     |    &#10060;     |   &#9989;    |             &#9989;              |
-|     6     |  `Side Button`  |     &#10060;     |    &#10060;     |   &#9989;    |             &#9989;              |
-|     7     |  `Side Button`  |     &#10060;     |    &#10060;     |   &#9989;    |             &#10060;             |
-|     8     |  `Side Button`  |     &#10060;     |    &#10060;     |   &#9989;    |             &#10060;             |
-|     9     |  `Side Button`  |     &#10060;     |    &#10060;     |   &#9989;    |             &#10060;             |
-|    10     |  `Side Button`  |     &#10060;     |    &#10060;     |   &#9989;    |             &#10060;             |
+| Button ID |   Macro area    | Software to open | Icon to display | Hover colour | Volume increase / decrease value |  Action  | Trigger  |
+| :-------: | :-------------: | :--------------: | :-------------: | :----------: | :------------------------------: | :------: | :------: |
+|     1     | `Circle Button` |     &#9989;      |     &#9989;     |   &#9989;    |             &#10060;             | &#10060; | &#10060; |
+|     2     | `Circle Button` |     &#9989;      |     &#9989;     |   &#9989;    |             &#10060;             | &#10060; | &#10060; |
+|     3     | `Circle Button` |     &#9989;      |     &#9989;     |   &#9989;    |             &#10060;             | &#10060; | &#10060; |
+|     4     | `Circle Button` |     &#9989;      |     &#9989;     |   &#9989;    |             &#10060;             | &#10060; | &#10060; |
+|     5     |  `Side Button`  |     &#10060;     |    &#10060;     |   &#9989;    |             &#9989;              | &#10060; | &#10060; |
+|     6     |  `Side Button`  |     &#10060;     |    &#10060;     |   &#9989;    |             &#9989;              | &#10060; | &#10060; |
+|     7     |  `Side Button`  |     &#10060;     |    &#10060;     |   &#9989;    |             &#10060;             | &#10060; | &#10060; |
+|     8     |  `Side Button`  |     &#10060;     |    &#10060;     |   &#9989;    |             &#10060;             | &#9989;  | &#9989;  |
+|     9     |  `Side Button`  |     &#10060;     |    &#10060;     |   &#9989;    |             &#10060;             | &#10060; | &#10060; |
+|    10     |  `Side Button`  |     &#10060;     |    &#10060;     |   &#9989;    |             &#10060;             | &#10060; | &#10060; |
 
 ### Keep mouse wheel down option
 
@@ -127,12 +200,12 @@ There is also another option you might have noticed in the screenshot: the `Keep
 Once you customised what you wanted, you can save the changes by clicking on the `Save changes` button. If the save was successfull, a popup window will notify you that the changes have been saved, at this point you can close the Editor. The changes made by the Editor will immediately be visible in the tool's UI and you will be able to use the tool with the new configuration options right away without any restart or performing any other action.
 <br><br>
 
-> [!WARNING]
-> It is <ins>**IMPORTANT**</ins> that the tool gets customised through its Editor <ins>**ONLY**</ins>, as any unexpected formatting of the configuration options or any broken data might cause unexpected behaviours.
-
 ### Displayed icons
 
-As you might have noticed in the screenshot, the path to the displayed icon was left empty. You are free to specify a `ICO file` in the icon path or to leave it empty, in the last case the script will extract the icon of the software you specified and will display it. This functionality is available for the `Circle buttons` only.
+As you might have noticed in the screenshot, the path to the displayed icon was left empty. You are free to specify a `ICO file` in the icon path or to leave it empty, in the last case the tool will extract the icon of the software you specified and will display it. This functionality is available for the `Circle buttons` only.
+
+> [!WARNING]
+> It is <ins>**IMPORTANT**</ins> that the tool gets customised through its Editor <ins>**ONLY**</ins>, as any unexpected formatting of the configuration options or any broken data might cause unexpected behaviours.
 
 # Errors and Warnings
 
@@ -145,7 +218,7 @@ In the example below, the path to `Notepad` was purposely incomplete, this cause
 <img src="readme-assets/mouse-tool-error-ui-example.png" alt="mouse-tool-error-ui-example-screenshot">
 </p>
 
-If something goes wrong during the execution of an action (e.g. while increasing the volume or opening a software) a warning popup window will appear and warn you that something didn't go as expected during the execution of the given action. Considering the [example shown above](#mouse-tool-error-ui-example-id), if we try to click on [`Button 4`](#mouse-tool-ui-element), the following popup will appear.
+If something goes wrong during the execution of an action (e.g. while increasing the volume or opening a software) a warning popup window will appear and warn you that something didn't go as expected during the execution of the said action. Considering the [example shown above](#mouse-tool-error-ui-example-id), if we try to click on [`Button 4`](#mouse-tool-ui-element), the following popup will appear.
 <br><br>
 
 <p align="center">
@@ -156,7 +229,7 @@ In case of any error or warning, both softwares write a log in a dedicated file.
 
 # AI usage
 
-`Claude Sonnet 5.5` was used with medium level of effort, mostly to guide the project in the right direction and follow the standards, although the following files were being written by the AI either partially or entirely:
+`Claude Sonnet 5.5` was used with medium level of effort, mostly to guide the project in the right direction and follow the standards, although the following files have been written by the AI either partially or entirely:
 
 - [`volume.c`](tool/src/volume.c) and [`volume.h`](tool/include/volume.h), responsible for increasing, decreasing, muting and unmuting the volume. I added the error handling system, the remaining code is entirely AI-written
 - [`Mouse_Tool_Autostart.bat`](/Mouse_Tool_Autostart.bat), responsible for setting up the tool to automatically run at the next startups (as explained in the [Download section](#download) of this README). I made no modifications to this file
