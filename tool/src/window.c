@@ -18,14 +18,14 @@
 #define RELOAD_TOOL_ID 101
 #define CLOSE_TOOL_ID 102
 
-HWND neWindowHwnd = NULL;
-HRGN increase_volume_region = 0, lower_volume_region = 0, power_button_region = 0, keyboard_button_region = 0, mute_volume_region = 0, settings_button_region = 0;
-HRGN circle_top_side_region = 0, circle_right_side_region = 0, circle_bottom_side_region = 0, circle_left_side_region = 0;
-short int highlighted_side = -1; // 0 = bottom, 1 = left, 2 = top, 3 = right, 4 = increase volume button, 5 = lower volume button, 6/7 = power/restart button, 8 = keyboard button, 9/10 = mute / unmute volume button, 11 = settings button
-POINT ellipse_sides_points[ELLIPSE_SIDES][NUM_POLYGON_POINTS];
-int window_width, window_height;
-double ellipses_x_center, ellipses_y_center;
-double inner_ellipse_half_width, inner_ellipse_half_height, outer_ellipse_half_width, outer_ellipse_half_height;
+static HWND neWindowHwnd = NULL;
+static HRGN increase_volume_region = 0, lower_volume_region = 0, power_button_region = 0, keyboard_button_region = 0, mute_volume_region = 0, settings_button_region = 0;
+static HRGN circle_top_side_region = 0, circle_right_side_region = 0, circle_bottom_side_region = 0, circle_left_side_region = 0;
+static short int highlighted_side = -1; // 0 = bottom, 1 = left, 2 = top, 3 = right, 4 = increase volume button, 5 = lower volume button, 6/7 = power/restart button, 8 = keyboard button, 9/10 = mute / unmute volume button, 11 = settings button
+static POINT ellipse_sides_points[ELLIPSE_SIDES][NUM_POLYGON_POINTS];
+static int window_width, window_height;
+static double ellipses_x_center, ellipses_y_center;
+static double inner_ellipse_half_width, inner_ellipse_half_height, outer_ellipse_half_width, outer_ellipse_half_height;
 struct GDIObjectsCoordinates
 {
     int ivx1;
@@ -58,7 +58,9 @@ struct GDIObjectsCoordinates
     int bix;
     int biy;
 };
-struct GDIObjectsCoordinates GDIOC;
+static struct GDIObjectsCoordinates GDIOC;
+static int g_taskbar_created;
+static NOTIFYICONDATA nid = {0};
 
 void paint(HWND);
 static void calculateGDIObjsCoordinates()
@@ -199,8 +201,6 @@ static void window_layout()
 }
 static void setSystemTrayIcon()
 {
-    NOTIFYICONDATA nid = {0};
-
     nid.cbSize = sizeof(NOTIFYICONDATA);
     nid.hWnd = neWindowHwnd;
     nid.uID = 1;
@@ -211,7 +211,9 @@ static void setSystemTrayIcon()
     nid.hIcon = (HICON)LoadImageA(GetModuleHandle(NULL), MAKEINTRESOURCEA(IDI_APP), IMAGE_ICON, GetSystemMetrics(SM_CXICON), GetSystemMetrics(SM_CYICON), LR_DEFAULTCOLOR);
 
     strcpy(nid.szTip, "Mouse Tool");
-
+}
+static void showSystemTrayIcon()
+{
     Shell_NotifyIcon(NIM_ADD, &nid);
 }
 static void createSystemTrayMenu()
@@ -225,7 +227,9 @@ static void createSystemTrayMenu()
 
     POINT pt;
     GetCursorPos(&pt);
+    SetForegroundWindow(neWindowHwnd);
     int clickedId = TrackPopupMenu(hMenu, TPM_LEFTBUTTON | TPM_BOTTOMALIGN | TPM_RETURNCMD, pt.x, pt.y, 0, neWindowHwnd, NULL);
+    PostMessage(neWindowHwnd, WM_NULL, 0, 0);
     DestroyMenu(hMenu);
 
     switch (clickedId)
@@ -278,6 +282,12 @@ static void setHighlightSide(HWND hwnd, int x, int y)
 LRESULT CALLBACK windowProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 {
     POINT mouseCoords;
+    if (g_taskbar_created != 0 && msg == g_taskbar_created) // can't stay in switch-case statement because the message number isn't a compile-time constant
+    {
+        showSystemTrayIcon();
+        return 0;
+    }
+
     switch (msg)
     {
     case WM_PAINT:
@@ -429,7 +439,13 @@ int window_create(HINSTANCE inst)
     createEllipseRegions(&ellipses_x_center, &ellipses_y_center, &inner_ellipse_half_width, &inner_ellipse_half_height, &outer_ellipse_half_width, &outer_ellipse_half_height,
                          window_width, window_height, ellipse_sides_points, 16, 22, 30, 41, 10, 0, 0);
     calculateGDIObjsCoordinates();
+
+    // icon in System Tray
+    // this might fail as the tool might run before the taskbar is completely created, this is handled in WindowProc
+    g_taskbar_created = RegisterWindowMessageA("TaskbarCreated");
+    ChangeWindowMessageFilterEx(neWindowHwnd, g_taskbar_created, MSGFLT_ALLOW, NULL);
     setSystemTrayIcon();
+    showSystemTrayIcon();
 
     return 0;
 }

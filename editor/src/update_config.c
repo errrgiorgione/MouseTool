@@ -50,6 +50,12 @@ void overwriteChanges(boolean *hasSomethingChanged)
 
     open_root();
 
+    /*
+    Variable "success" must keep track if AT LEAST ONE update operation has been successfull. If so, the user must be notified with a succesfull message. If not,
+    the single update functions will alert the user of the failed operations
+    */
+    boolean success = FALSE;
+
     // btns configuration options
     int configSlot;
     for (configSlot = 0; configSlot < (TOTAL_OBJECTS - 1); configSlot++)
@@ -59,27 +65,32 @@ void overwriteChanges(boolean *hasSomethingChanged)
             boolean workingOnCircleBtns = (configSlot > (CIRCLE_OBJECTS - 1)) ? FALSE : TRUE;
             if (workingOnCircleBtns) // circle btns ONLY fields
             {
-                update_applications_path(configSlot, btnNewConfig[configSlot].application_path);
-                update_icons_path(configSlot, btnNewConfig[configSlot].icon_path);
+                success = update_applications_path(configSlot, btnNewConfig[configSlot].application_path);
+                success = update_icons_path(configSlot, btnNewConfig[configSlot].icon_path) ? TRUE : (success ? TRUE : FALSE);
             }
 
             // every button has this field
             char temp[RGB_STR_SIZE] = {0};
             strcpy(temp, btnNewConfig[configSlot].colour);
             formatColourStrForFile(temp);
-            update_colour(workingOnCircleBtns, configSlot, temp);
+            success = update_colour(workingOnCircleBtns, configSlot, temp) ? TRUE : (success ? TRUE : FALSE);
         }
     }
 
     // general configuration options
     if (newGeneralConfig.modified)
-        update_general_options(newGeneralConfig.volume_change_step_value, newGeneralConfig.keep_mbuttondown_pressed, newGeneralConfig.power_button_poweroff,
-                               newGeneralConfig.power_button_single_click);
+        success = update_general_options(newGeneralConfig.volume_change_step_value, newGeneralConfig.keep_mbuttondown_pressed, newGeneralConfig.power_button_poweroff,
+                                         newGeneralConfig.power_button_single_click)
+                      ? TRUE
+                      : (success ? TRUE : FALSE);
 
-    save_file(); // save anyway, if something was wrong in the new values the previous update_x functions have handled it
+    save_file(); // save anyway, if something was wrong in the new values the previous update_x functions handled it
     close_root();
 
-    notify_user();
-    notify_tool();
-    resetLoadedValues(hasSomethingChanged);
+    if (success)
+    {
+        notify_user();
+        notify_tool();
+        resetLoadedValues(hasSomethingChanged);
+    }
 }

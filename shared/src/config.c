@@ -28,7 +28,7 @@ static char logMessage[LEN_LOG_MESSAGES] = {0};
 static char applications_path[4][MAX_PATH] = {0};
 static HICON loaded_icons[TOTAL_OBJECTS];                 // last element must be the warning icon
 static char loaded_icons_paths[CIRCLE_OBJECTS][MAX_PATH]; // only circle objs can have custom icons
-static COLORREF loaded_colors[TOTAL_OBJECTS - 1];         // no need to count the warning icon here
+static COLORREF loaded_colours[TOTAL_OBJECTS - 1];        // no need to count the warning icon here
 static boolean hook_info;
 static JSON_Value *root = 0;
 static char json_path[MAX_PATH];
@@ -103,6 +103,37 @@ static JSON_Object *findMacroArea(char *area, int checkpoint_number)
         exit(3); // close the script
     }
     return obj;
+}
+static COLORREF strToColour(char *colour_cpy)
+{
+    const char *delim = ",";
+    const int COLOURS_COMPONENTS = 3;
+    BYTE rgb_components[COLOURS_COMPONENTS];
+    int x;
+    for (x = 0; x < COLOURS_COMPONENTS; x++)
+    {
+        char *token;
+        if (!x)
+            token = strtok(colour_cpy, delim);
+        else
+            token = strtok(NULL, delim);
+
+        int num = atoi(token);
+        rgb_components[x] = (BYTE)num;
+    }
+    return RGB(rgb_components[0], rgb_components[1], rgb_components[2]);
+}
+static boolean isValidRGB(const char *str)
+{
+    int r, g, b;
+    char extra;
+
+    if (sscanf(str, "RGB(%d, %d, %d)%c", &r, &g, &b, &extra) != 3)
+        return FALSE;
+
+    return (r >= 0 && r <= 255 &&
+            g >= 0 && g <= 255 &&
+            b >= 0 && b <= 255);
 }
 
 void getAbsPath(char *dest, char *output)
@@ -319,9 +350,10 @@ int load_icons()
     int count = json_array_get_count(icons_array);
     for (int i = 0; i < count; i++)
     {
-        char batteryIconAbsPath[MAX_PATH];
+        char batteryIconAbsPath[MAX_PATH], temp[MAX_PATH];
         const char *icon_path = json_array_get_string(icons_array, i);
-        getAbsPath(icon_path, batteryIconAbsPath);
+        strcpy(temp, icon_path);
+        getAbsPath(temp, batteryIconAbsPath);
 
         HICON icon = LoadImage(GetModuleHandle(NULL), batteryIconAbsPath, IMAGE_ICON, ICONS_WIDTH, ICONS_HEIGHT, LR_LOADFROMFILE);
         if (!icon)
@@ -372,7 +404,7 @@ int load_colours()
             snprintf(logMessage, LEN_LOG_MESSAGES, "%s %d. Checkpoint 0\n", warningLogMessages[1], i);
             writeLogToFile(logMessage);
             setWarningFlag(TRUE);
-            loaded_colors[i] = DEFAULT_COLOR;
+            loaded_colours[i] = DEFAULT_COLOR;
             continue;
         }
 
@@ -382,29 +414,13 @@ int load_colours()
             snprintf(logMessage, LEN_LOG_MESSAGES, "%s %d. Checkpoint 1\n", warningLogMessages[1], i);
             writeLogToFile(logMessage);
             setWarningFlag(TRUE);
-            loaded_colors[i] = DEFAULT_COLOR;
+            loaded_colours[i] = DEFAULT_COLOR;
             continue;
         }
 
         char color_cpy[16]; // enough to hold a RGB string like "rrr,ggg,bbb"
         strcpy(color_cpy, colour_str);
-
-        const char *delim = ",";
-        const int COLOURS_COMPONENTS = 3;
-        BYTE rgb_components[3];
-        for (x = 0; x < COLOURS_COMPONENTS; x++)
-        {
-            char *token;
-            if (!x)
-                token = strtok(color_cpy, delim);
-            else
-                token = strtok(NULL, delim);
-
-            int num = atoi(token);
-            rgb_components[x] = (BYTE)num;
-        }
-
-        loaded_colors[i] = RGB(rgb_components[0], rgb_components[1], rgb_components[2]);
+        loaded_colours[i] = strToColour(color_cpy);
     }
 
     // side objects
@@ -419,7 +435,7 @@ int load_colours()
             snprintf(logMessage, LEN_LOG_MESSAGES, "%s %d. Checkpoint 2\n", warningLogMessages[1], i + CIRCLE_OBJECTS);
             writeLogToFile(logMessage);
             setWarningFlag(TRUE);
-            loaded_colors[i + CIRCLE_OBJECTS] = DEFAULT_COLOR;
+            loaded_colours[i + CIRCLE_OBJECTS] = DEFAULT_COLOR;
             continue;
         }
 
@@ -429,36 +445,20 @@ int load_colours()
             snprintf(logMessage, LEN_LOG_MESSAGES, "%s %d. Checkpoint 3\n", warningLogMessages[1], i + CIRCLE_OBJECTS);
             writeLogToFile(logMessage);
             setWarningFlag(TRUE);
-            loaded_colors[i + CIRCLE_OBJECTS] = DEFAULT_COLOR;
+            loaded_colours[i + CIRCLE_OBJECTS] = DEFAULT_COLOR;
             continue;
         }
 
         char color_cpy[16]; // enough to hold a RGB string like "rrr,ggg,bbb"
         strcpy(color_cpy, colour_str);
-
-        const char *delim = ",";
-        const int COLOURS_COMPONENTS = 3;
-        BYTE rgb_components[3];
-        for (x = 0; x < COLOURS_COMPONENTS; x++)
-        {
-            char *token;
-            if (!x)
-                token = strtok(color_cpy, delim);
-            else
-                token = strtok(NULL, delim);
-
-            int num = atoi(token);
-            rgb_components[x] = (BYTE)num;
-        }
-
-        loaded_colors[i + CIRCLE_OBJECTS] = RGB(rgb_components[0], rgb_components[1], rgb_components[2]);
+        loaded_colours[i + CIRCLE_OBJECTS] = strToColour(color_cpy);
     }
 
     return 0;
 }
 COLORREF get_colour(int index)
 {
-    return loaded_colors[index];
+    return loaded_colours[index];
 }
 int load_hook_info()
 {
@@ -565,12 +565,15 @@ int loadAllFieldsConfiguration()
 }
 
 // write to file functions
-void update_applications_path(int index, char *newValue)
+boolean update_applications_path(int index, char *newValue)
 {
+    if (!strcmp(newValue, applications_path[index]))
+        return FALSE;
+
     if (!isExeFile(newValue))
     {
         callWarningMessageBox(warningMessageBoxTitleEditor, "Software specified in application path must be a valid .exe file");
-        return;
+        return FALSE;
     }
 
     JSON_Object *obj = findMacroArea(CIRCLE_SIDES_BUTTONS_NAME, 6);
@@ -584,15 +587,20 @@ void update_applications_path(int index, char *newValue)
     {
         callWarningMessageBox(warningMessageBoxTitleEditor, "Failed to set the new software specified in application path.");
         // JSON_Status doesn't give any additional information on why the operation failed so writing it to log would be useless
+        return FALSE;
     }
+    return TRUE;
 }
-void update_icons_path(int index, char *newValue)
+boolean update_icons_path(int index, char *newValue)
 {
+    if (!strcmp(newValue, loaded_icons_paths[index]))
+        return FALSE;
+
     // newValue might be empty string (the script will then use the icon of the exe file specified in application path)
     if (!isIcoFile(newValue))
     {
         callWarningMessageBox(warningMessageBoxTitleEditor, "Icon specified in icon path must be a valid .ico file");
-        return;
+        return FALSE;
     }
 
     JSON_Object *obj = findMacroArea(CIRCLE_SIDES_BUTTONS_NAME, 7);
@@ -606,10 +614,20 @@ void update_icons_path(int index, char *newValue)
     {
         callWarningMessageBox(warningMessageBoxTitleEditor, "Failed to set the new icon specified in icon path.");
         // JSON_Status doesn't give any additional information on why the operation failed so writing it to log would be useless
+        return FALSE;
     }
+    return TRUE;
 }
-void update_colour(boolean workingOnCircleBtns, int index, char *newValue)
+boolean update_colour(boolean workingOnCircleBtns, int index, char *newValue)
 {
+    if (strToColour(newValue) == loaded_colours[index])
+        return FALSE;
+    if (!isValidRGB(newValue))
+    {
+        callWarningMessageBox(warningMessageBoxTitleEditor, "Specified colour is not valid.");
+        return FALSE;
+    }
+
     JSON_Object *obj = findMacroArea(workingOnCircleBtns ? CIRCLE_SIDES_BUTTONS_NAME : SIDE_BUTTONS_NAME, 8);
 
     index = workingOnCircleBtns ? index : (index - CIRCLE_OBJECTS);
@@ -622,10 +640,19 @@ void update_colour(boolean workingOnCircleBtns, int index, char *newValue)
     {
         callWarningMessageBox(warningMessageBoxTitleEditor, "Failed to set the new specified colour.");
         // JSON_Status doesn't give any additional information on why the operation failed so writing it to log would be useless
+        return FALSE;
     }
+    return TRUE;
 }
-void update_general_options(int newVolumeStepValue, boolean newKeepButtonPressedValue, boolean newPowerButtonAction, boolean newPowerButtonTrigger)
+boolean update_general_options(int newVolumeStepValue, boolean newKeepButtonPressedValue, boolean newPowerButtonAction, boolean newPowerButtonTrigger)
 {
+    /*
+    The variable "result" keeps track if AT LEAST ONE of the general option has been successfully overwritten. This is essential as if even just one of the four
+    general options has been successfully overwritten and saved the user must be notified with a successfull message, the user will be notified of the other three
+    failed operations in the if statements below.
+    */
+
+    boolean result = FALSE;
     JSON_Status status;
     if (newVolumeStepValue != volume_step) // if the user changed the value, then update it
     {
@@ -634,7 +661,10 @@ void update_general_options(int newVolumeStepValue, boolean newKeepButtonPressed
         {
             callWarningMessageBox(warningMessageBoxTitleEditor, "Failed to set the new specified volume step value.");
             // JSON_Status doesn't give any additional information on why the operation failed so writing it to log would be useless
+            result = FALSE;
         }
+        else
+            result = TRUE;
     }
     if (newKeepButtonPressedValue != hook_info)
     {
@@ -643,7 +673,10 @@ void update_general_options(int newVolumeStepValue, boolean newKeepButtonPressed
         {
             callWarningMessageBox(warningMessageBoxTitleEditor, "Failed to change the hold-to-activate preference");
             // JSON_Status doesn't give any additional information on why the operation failed so writing it to log would be useless
+            result = result ? TRUE : FALSE;
         }
+        else
+            result = TRUE;
     }
     if (newPowerButtonAction != powerbtn_turnoff_action)
     {
@@ -654,7 +687,10 @@ void update_general_options(int newVolumeStepValue, boolean newKeepButtonPressed
         {
             callWarningMessageBox(warningMessageBoxTitleEditor, "Failed to change the power button's action");
             // JSON_Status doesn't give any additional information on why the operation failed so writing it to log would be useless
+            result = result ? TRUE : FALSE;
         }
+        else
+            result = TRUE;
     }
     if (newPowerButtonTrigger != powerbtn_single_click)
     {
@@ -665,6 +701,10 @@ void update_general_options(int newVolumeStepValue, boolean newKeepButtonPressed
         {
             callWarningMessageBox(warningMessageBoxTitleEditor, "Failed to change the power button's trigger");
             // JSON_Status doesn't give any additional information on why the operation failed so writing it to log would be useless
+            result = result ? TRUE : FALSE;
         }
+        else
+            result = TRUE;
     }
+    return result;
 }

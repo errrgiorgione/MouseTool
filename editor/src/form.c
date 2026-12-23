@@ -79,7 +79,7 @@ void paint(HWND);
 
 static void formatColourStr(char *buffer, COLORREF colour)
 {
-    snprintf(buffer, RGB_STR_SIZE, "RGB(%i, %i, %i)", GetRValue(colour), GetGValue(colour), GetBValue(colour));
+    snprintf(buffer, RGB_STR_SIZE, "RGB(%d, %d, %d)", GetRValue(colour), GetGValue(colour), GetBValue(colour));
 }
 
 static void keepChanges(char *actualApplicationPath, char *actualIconPath, char *actualColourText, int actualVolumeStepNum, boolean hasHookInfoChanged,
