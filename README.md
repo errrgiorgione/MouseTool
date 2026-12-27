@@ -16,7 +16,7 @@ This tool is <ins>**NOT**</ins> supported on any other operating system.
 
 # Download
 
-You can download the latest release through GitHub. To setup and run the tool please follow the following instructions:<br>
+You can download the [latest release](https://github.com/errrgiorgione/MouseTool/releases/tag/v2.0.1) through GitHub. To setup and run the tool please follow the following instructions:<br>
 
 1. Unzip the downloaded folder in a path of your choice.
 2. Open the folder and run `Mouse_Tool.exe`
